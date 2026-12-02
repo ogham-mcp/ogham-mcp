@@ -2056,6 +2056,15 @@ BEGIN
         RAISE NOTICE 'pgvector % < 0.8: hnsw.iterative_scan not available, skipping', v;
         RETURN;
     END IF;
+    -- Load pgvector's library first (TBU-311). Until it is loaded in this
+    -- session, hnsw.* is a placeholder parameter, and only a superuser may
+    -- attach a placeholder to a function: a non-superuser owner (managed
+    -- Postgres, Neon, Supabase) gets "permission denied to set parameter".
+    -- Using any vector value loads it; the type's schema is looked up because
+    -- it is not always on search_path.
+    EXECUTE format('SELECT %L::%I.vector', '[1]',
+        (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+          WHERE e.extname = 'vector'));
     FOR f IN
         SELECT p.oid::regprocedure
         FROM pg_proc p

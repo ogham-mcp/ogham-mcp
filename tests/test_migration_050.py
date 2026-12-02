@@ -165,3 +165,75 @@ def test_small_profile_gets_all_rows_on_hnsw_path(be):
             conn.rollback()
             conn.execute("DELETE FROM memories WHERE profile = ANY(%s)", ([SMALL, BIG],))
             conn.commit()
+
+
+# ── TBU-311: a non-superuser owner must be able to apply it ─────────────────
+
+_PRELOAD_MARKER = "EXECUTE format('SELECT %L::%I.vector'"
+
+
+def _apply_as_non_superuser(migration_sql: str) -> list[str]:
+    """Apply the migration in a FRESH session (pgvector not yet loaded) as a
+    NOSUPERUSER role that owns the target functions, as on managed Postgres.
+    Everything runs in one transaction that is rolled back. Returns the
+    proconfig of hybrid_search_memories afterwards."""
+    import uuid
+
+    import psycopg
+    from psycopg import sql
+
+    from ogham.config import settings
+
+    role = sql.Identifier(f"tbu311_{uuid.uuid4().hex[:8]}")
+    with psycopg.connect(settings.database_url) as conn:
+        try:
+            with conn.transaction(force_rollback=True):
+                conn.execute(sql.SQL("CREATE ROLE {} NOSUPERUSER NOLOGIN").format(role))
+                funcs = conn.execute(
+                    "SELECT oid::regprocedure::text FROM pg_proc "
+                    "WHERE pronamespace = 'public'::regnamespace AND proname = ANY("
+                    "ARRAY['hybrid_search_memories','auto_link_memory','wiki_topic_search'])"
+                ).fetchall()
+                for (sig,) in funcs:
+                    alter = sql.SQL("ALTER FUNCTION {} OWNER TO {}")
+                    conn.execute(alter.format(sql.SQL(sig), role))
+                conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role))
+                conn.execute(sql.SQL("SET LOCAL ROLE {}").format(role))
+                conn.execute(migration_sql.encode())
+                row = conn.execute(
+                    "SELECT coalesce(proconfig, '{}') FROM pg_proc "
+                    "WHERE proname = 'hybrid_search_memories' LIMIT 1"
+                ).fetchone()
+                assert row is not None
+                return list(row[0])
+        finally:
+            with psycopg.connect(settings.database_url, autocommit=True) as c:
+                c.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(role))
+
+
+@pytest.mark.postgres_integration
+@pytest.mark.skipif(not _can_connect(), reason="Postgres backend not configured or unreachable")
+def test_non_superuser_owner_can_apply(be):
+    mig = (REPO / "sql/migrations/050_hnsw_iterative_scan.sql").read_text()
+    assert _PRELOAD_MARKER in mig
+    assert SETTING in _apply_as_non_superuser(mig)
+
+
+@pytest.mark.postgres_integration
+@pytest.mark.skipif(not _can_connect(), reason="Postgres backend not configured or unreachable")
+def test_break_without_the_preload_a_non_superuser_is_refused(be):
+    import psycopg
+
+    mig = (REPO / "sql/migrations/050_hnsw_iterative_scan.sql").read_text()
+    start = mig.index("    EXECUTE format('SELECT %L::%I.vector'")
+    end = mig.index("    FOR f IN", start)
+    broken = mig[:start] + mig[end:]
+    with pytest.raises(psycopg.errors.InsufficientPrivilege, match="hnsw.iterative_scan"):
+        _apply_as_non_superuser(broken)
+
+
+@pytest.mark.parametrize("schema", SCHEMAS)
+def test_schema_blocks_carry_the_preload(schema):
+    text = (REPO / schema).read_text()
+    block = text[text.find("050_hnsw_iterative_scan") :]
+    assert _PRELOAD_MARKER in block, f"{schema}: 050 block lacks the pgvector preload (TBU-311)"
