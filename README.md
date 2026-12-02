@@ -228,7 +228,7 @@ Memories are stored as rows with vector embeddings. Search combines pgvector cos
 - **Typed-edge graph (v0.16)** -- `store_triple` / `query_join` for two-fact join queries against a controlled predicate vocabulary. [docs](https://ogham-mcp.dev/docs/typed-edges/)
 - **Knowledge graph** -- auto-linking, spreading-activation retrieval, and connection suggestions via shared entities.
 - **Wiki layer** -- synthesize a tag's memories into a cached markdown page; walk the graph; lint health.
-- **Open Knowledge Format** -- portable round-trip bundles (markdown + a self-contained graph viewer), OKF v0.1.
+- **Open Knowledge Format** -- portable round-trip bundles (markdown + a self-contained graph viewer), OKF v0.3.
 - **Entity enrichment** -- regex entity tags across 18 languages with no LLM in the write path; a timeline table; Lost-in-the-Middle reordering.
 - **Memory lifecycle** -- FRESH / STABLE / EDITING stages, ACT-R importance, Hebbian decay, and automatic condensing.
 - **Importers** -- Claude Code auto-memory, Claude.ai export, Linear issues, and JSON.
@@ -318,7 +318,7 @@ ogham profiles                  # List profiles and counts
 ogham stats                     # Profile statistics
 ogham export -o backup.json     # Export memories (JSON)
 ogham export --format markdown  # Export as Obsidian-compatible markdown
-ogham export --format okf       # Export as Open Knowledge Format v0.1 bundle
+ogham export --format okf       # Export as Open Knowledge Format v0.3 bundle
 ogham import backup.json        # Import a JSON export
 ogham import <okf-bundle-dir>   # Import an OKF bundle directory (auto-detected)
 ogham import <dir> --with-graph # ...including its entities/ graph layer (opt-in)
@@ -558,7 +558,7 @@ machine-suggested one is distinguishable from adapter-derived fact.
 | `export_profile` | Export all memories in active profile | `format` (`json`, `markdown`, or `okf`), `include_viewer` (default true for OKF) |
 | `import_memories_tool` | Import a JSON export string OR auto-detect an OKF bundle directory by path | `data`, `dedup_threshold` |
 
-**`--format okf`** writes an [Open Knowledge Format v0.1](https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing) conformant bundle: a directory of one-markdown-file-per-memory with YAML frontmatter, a bundle-root `index.md` declaring `okf_version: "0.1"`, and a self-contained `viewer.html` (Cytoscape.js graph, opens with `file://`, no server or CDN needed). Round-trip preserves UUID, content, tags, source, and metadata; the embedding is regenerated on import. Pass `include_viewer=false` to skip the HTML graph. See the [OKF round-trip write-up](https://ogham-mcp.dev/blog/okf-round-trip-v015/) for the background.
+**`--format okf`** writes an [Open Knowledge Format v0.3](https://github.com/open-knowledge-format/open-knowledge-format) conformant bundle: a directory of one-markdown-file-per-memory with YAML frontmatter, a bundle-root `index.md` declaring `okf_version: "0.3"`, and a self-contained `viewer.html` (Cytoscape.js graph, opens with `file://`, no server or CDN needed). Round-trip preserves UUID, content, tags, source, and metadata; the embedding is regenerated on import. Pass `include_viewer=false` to skip the HTML graph. See the [OKF round-trip write-up](https://ogham-mcp.dev/blog/okf-round-trip-v015/) for the background.
 
 ### Maintenance
 
@@ -615,10 +615,10 @@ Full guide with frontmatter reference, troubleshooting, and screenshots: [obsidi
 <details>
 <summary><b>Open Knowledge Format (portable round-trip bundles)</b></summary>
 
-Round-trip portability for your memories. Ogham reads and writes [Open Knowledge Format (OKF) v0.1](https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing), the markdown-based interchange format Google Cloud published in June 2026. The same bundle is portable to any other OKF-speaking tool -- Google's Knowledge Catalog, a colleague's homegrown reader, or your own future system.
+Round-trip portability for your memories. Ogham reads and writes [Open Knowledge Format (OKF) v0.3](https://github.com/open-knowledge-format/open-knowledge-format), the markdown-based interchange format Google Cloud published in June 2026 ([announcement](https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing)). Bundles written by Ogham 0.15 to 0.19 (OKF v0.1) still import; bundles written since 0.20 do not import correctly into 0.19 or older. The same bundle is portable to any other OKF-speaking tool -- Google's Knowledge Catalog, a colleague's homegrown reader, or your own future system.
 
 ```bash
-# Export your profile as an OKF v0.1 bundle directory
+# Export your profile as an OKF v0.3 bundle directory
 ogham export --format okf
 
 # Round-trip it back (auto-detected as an OKF bundle)
@@ -629,7 +629,7 @@ The bundle is a directory tree:
 
 ```text
 ogham-okf-<profile>-<timestamp>/
-├── index.md                     # declares okf_version: "0.1" (+ ogham_graph_version: 1)
+├── index.md                     # declares okf_version: "0.3" (+ x-ogham-graph-version: 2)
 ├── context.jsonld               # predicate URIs, with Schema.org alignments where they fit
 ├── viewer.html                  # self-contained Cytoscape.js graph (opens with file://)
 ├── memories/
@@ -640,15 +640,15 @@ ogham-okf-<profile>-<timestamp>/
     └── ...
 ```
 
-Each memory file has YAML frontmatter (`type`, `id`, `tags`, `timestamp`, `source`, optional `title`) and the memory body as markdown. `type:` is derived from the first `type:X` tag alphabetically (falling back to `Memory`). Round-trip preserves UUID, content, tags, source, and any extension metadata; the embedding is regenerated on import.
+Each memory file has YAML frontmatter (`type`, `tags`, `generated`, optional `title`, and Ogham's own keys prefixed `x-ogham-`, such as `x-ogham-id` and `x-ogham-source`) and the memory body as markdown. Links to entities are written as standard Markdown links in a marked section at the end of the body, so any OKF v0.3 reader sees the edges; the importer strips that section, so content round-trips byte for byte. Full key list: [docs/okf-format.md](docs/okf-format.md). `type:` is derived from the first `type:X` tag alphabetically (falling back to `Memory`). Round-trip preserves UUID, content, tags, source, and any extension metadata; the embedding is regenerated on import.
 
 The `viewer.html` is a 425 KB self-contained file with [Cytoscape.js](https://github.com/cytoscape/cytoscape.js) (MIT) vendored inline -- no server, no internet, no CDN. Open it in any browser via `file://` to see your memories as a graph coloured by type, with edges following intra-bundle markdown links. Pass `include_viewer=false` to skip it.
 
 Import behaviour:
 
-- Memories with the `id:` extension upsert by UUID (idempotent re-imports).
-- Memories without `id:` insert as new; the count surfaces as `missing_id_count` in the result.
-- The importer requires a bundle-root `index.md` with `okf_version` declared so pointing it at a random directory fails fast.
+- Memories with an `x-ogham-id` (or the pre-0.20 `id`) upsert by UUID (idempotent re-imports).
+- Memories without one insert as new; the count surfaces as `missing_id_count` in the result.
+- A bundle with no `index.md` or no `okf_version` imports with a warning, as OKF v0.3 requires. A directory with no concept files at all is refused, and markdown files whose frontmatter has no `type` are skipped.
 
 **Importing the entity graph** is opt-in and off by default:
 
@@ -817,8 +817,11 @@ Ogham works with Supabase or vanilla PostgreSQL. Run the schema file that matche
 | `sql/schema.sql` | [Supabase](https://supabase.com) Cloud |
 | `sql/schema_selfhost_supabase.sql` | Self-hosted Supabase with RLS |
 | `sql/schema_postgres.sql` | Vanilla PostgreSQL / [Neon](https://neon.tech) (no RLS) |
+| `sql/schema_postgres_rls.sql` | Optional, run after `schema_postgres.sql`: tenant isolation with row-level security |
 
-Supabase and Neon both include pgvector out of the box -- no extra setup needed. If you're self-hosting Postgres, you need PostgreSQL 15+ with the [pgvector](https://github.com/pgvector/pgvector) extension installed. We develop and test against PostgreSQL 17. For Postgres, set `DATABASE_BACKEND=postgres` and `DATABASE_URL=postgresql://...` in your environment.
+Supabase and Neon both include pgvector out of the box -- no extra setup needed. If you're self-hosting Postgres, you need PostgreSQL 15+ with the [pgvector](https://github.com/pgvector/pgvector) extension installed; pgvector 0.8 or later is recommended, because it lets profile-filtered vector search keep scanning the index until it has enough results instead of coming back short. We develop and test against PostgreSQL 17. For Postgres, set `DATABASE_BACKEND=postgres` and `DATABASE_URL=postgresql://...` in your environment.
+
+**Several tenants in one Postgres database.** `sql/schema_postgres_rls.sql` adds row-level security so tenants sharing a database cannot read or write each other's memories. Each tenant gets its own database login role and runs its own `ogham serve` with that role in `DATABASE_URL`; the tenant comes from the database credentials, never from anything a client sends. Default installs are unchanged. Setup, upgrade steps and known limits are in [docs/postgres-tenant-isolation.md](docs/postgres-tenant-isolation.md).
 
 **Local pgvector test database** -- Postgres integration tests are intentionally scratch-only. They run real memory rows through PostgreSQL + pgvector, but skip unless `DATABASE_URL` contains `scratch` or `OGHAM_TEST_ALLOW_DESTRUCTIVE=1` is set. This keeps ordinary `pytest` runs from touching a personal or production Ogham database.
 

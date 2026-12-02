@@ -4,6 +4,52 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.21.0] - 2026-12-02 -- Tenant isolation for Postgres-direct, and filtered search that cannot come back short
+
+### Added
+
+- **Opt-in tenant isolation for Postgres-direct installs.** A new file,
+  `sql/schema_postgres_rls.sql`, lets one database serve several tenants that
+  cannot see each other's memories. Each tenant gets its own database login
+  role and runs its own `ogham serve`; row-level security keys on the role you
+  log in as, through an admin-only map, so the tenant never comes from
+  anything a client sends. The same entity, alias, topic and profile names in
+  two tenants are separate rows. Default installs are unchanged. Setup,
+  upgrade steps and known limits are in `docs/postgres-tenant-isolation.md`.
+  Thanks to @sheriff-ojo-labs for raising it in #98.
+
+### Changed
+
+- The Postgres backend's upserts on `entities`, `entity_aliases` and
+  `profile_settings` name their constraint (`ON CONFLICT ON CONSTRAINT`)
+  instead of listing columns, so the same SQL works with and without the
+  tenant-isolation template. Migration 051 does the same for the SQL functions
+  `link_memory_entities` and `wiki_topic_upsert`. No behaviour change on a
+  default install.
+- The wheel now ships `sql/schema_postgres_rls.sql` alongside the other schema
+  files.
+- On a database with tenant isolation installed, `ogham serve` checks at
+  startup that the template is still intact and refuses to start if an upgrade
+  or a re-applied schema has undone part of it; `sql/upgrade.sh` warns before
+  and after its migrations in the same case. Re-running the template is the
+  fix. Installs without the template see no change.
+
+### Fixed
+
+- **Filtered vector search could come back short.** When Postgres served a
+  profile-filtered vector search from the HNSW index, it filtered by profile
+  after collecting candidates, so a small profile could get fewer results than
+  asked for, or none, with no error. Migration 050 turns on pgvector's
+  iterative index scans (`hnsw.iterative_scan = relaxed_order`) for the three
+  functions that use that path. Needs pgvector 0.8 or later; on older versions
+  the migration does nothing.
+
+### Upgrading
+
+Run migrations 050 and 051 (`sql/upgrade.sh` applies both). Neither changes
+results on a default install. If you use tenant isolation, re-run
+`sql/schema_postgres_rls.sql` afterwards.
+
 ## [0.20.1] - 2026-11-24 -- Long notes stop being marked as superseded
 
 ### Fixed
