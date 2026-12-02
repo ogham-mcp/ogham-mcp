@@ -140,6 +140,9 @@ exclude = ["**/agent_zero_import.py"]
 "sql/schema.sql" = "ogham/sql/schema.sql"
 "sql/schema_postgres.sql" = "ogham/sql/schema_postgres.sql"
 "sql/schema_selfhost_supabase.sql" = "ogham/sql/schema_selfhost_supabase.sql"
+# Opt-in tenant isolation for Postgres-direct installs. Not a fresh-install
+# entrypoint; shipped so pip users have the file the docs tell them to run.
+"sql/schema_postgres_rls.sql" = "ogham/sql/schema_postgres_rls.sql"
 
 # Sdist explicitly excludes dev-only directories. Guards against shipping
 # benchmark .env files, research notes, claude metadata, or experimental

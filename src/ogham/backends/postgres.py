@@ -94,6 +94,75 @@ def _embedding_literal(embedding: list[float]) -> str:
     return "[" + ",".join(str(v) for v in embedding) + "]"
 
 
+# Tables sql/schema_postgres_rls.sql puts under row-level security. Keep in
+# step with the array in that file (a test compares the two).
+_TENANT_TABLES: tuple[str, ...] = (
+    "memories",
+    "profile_settings",
+    "memory_lifecycle",
+    "memory_relationships",
+    "audit_log",
+    "entities",
+    "memory_entities",
+    "entity_edges",
+    "entity_aliases",
+    "topic_summaries",
+    "topic_summary_sources",
+)
+
+
+def _check_tenant_isolation(pool: ConnectionPool[Connection[Any]]) -> None:
+    """Refuse to serve a database whose tenant-isolation template was undone.
+
+    A no-op (one to_regclass lookup) unless sql/schema_postgres_rls.sql has
+    been applied. When it has, re-applying schema_postgres.sql or running
+    sql/upgrade.sh silently FAILS OPEN: functions come back as SECURITY
+    DEFINER, which RLS does not apply to when a superuser owns them, and
+    migration 044 runs NO FORCE ROW LEVEL SECURITY. Both are read from the
+    catalog, which every tenant role can see, so each tenant's `ogham serve`
+    checks for itself (TBU-308).
+    """
+    with pool.connection() as conn:
+        row = conn.execute(
+            "SELECT to_regclass('public.ogham_tenant_roles') IS NOT NULL AS enabled"
+        ).fetchone()
+        if not row or not row["enabled"]:
+            return
+        definers = conn.execute(
+            "SELECT p.oid::regprocedure::text AS fn FROM pg_proc p"
+            " WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef"
+            "   AND p.oid <> 'public.ogham_current_tenant()'::regprocedure"
+            "   AND NOT EXISTS (SELECT 1 FROM pg_depend d"
+            "                    WHERE d.classid = 'pg_proc'::regclass"
+            "                      AND d.objid = p.oid AND d.deptype = 'e')"
+            " ORDER BY 1"
+        ).fetchall()
+        unforced = conn.execute(
+            "SELECT c.relname FROM pg_class c"
+            " WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY(%s)"
+            "   AND NOT (c.relrowsecurity AND c.relforcerowsecurity)"
+            " ORDER BY 1",
+            (list(_TENANT_TABLES),),
+        ).fetchall()
+    problems = []
+    if definers:
+        problems.append("SECURITY DEFINER functions: " + ", ".join(r["fn"] for r in definers))
+    if unforced:
+        problems.append(
+            "tables without ENABLE + FORCE ROW LEVEL SECURITY: "
+            + ", ".join(r["relname"] for r in unforced)
+        )
+    if problems:
+        raise RuntimeError(
+            "Tenant isolation is installed (ogham_tenant_roles exists) but has been "
+            "partly undone, so tenants could read each other's memories: "
+            + "; ".join(problems)
+            + ". This usually follows re-applying sql/schema_postgres.sql or running "
+            "sql/upgrade.sh. As the admin, re-run sql/schema_postgres_rls.sql "
+            "(psql -v default_tenant=<uuid> -f sql/schema_postgres_rls.sql), then restart."
+        )
+
+
 class PostgresBackend:
     """DatabaseBackend implementation using psycopg + connection pool."""
 
@@ -108,13 +177,22 @@ class PostgresBackend:
             # the library has flagged that it will flip to False. Setting it
             # explicitly silences the DeprecationWarning and pins behaviour
             # across versions.
-            self._pool = ConnectionPool(
+            pool: ConnectionPool[Connection[Any]] = ConnectionPool(
                 conninfo=settings.database_url,
                 min_size=int(os.environ.get("OGHAM_POOL_MIN", "1")),
                 max_size=int(os.environ.get("OGHAM_POOL_MAX", "5")),
                 kwargs={"row_factory": dict_row},
                 open=True,
             )
+            # Before anything else touches the pool, and fail closed: if the
+            # check cannot run (connection error) or finds the tenant template
+            # undone, no pool is published and the next call starts over.
+            try:
+                _check_tenant_isolation(pool)
+            except Exception:
+                pool.close()
+                raise
+            self._pool = pool
             self._ensure_columns()
         return self._pool
 
@@ -1047,10 +1125,13 @@ class PostgresBackend:
         return row.get("ttl_days")
 
     def set_profile_ttl(self, profile: str, ttl_days: int | None) -> dict[str, Any]:
+        # ON CONSTRAINT, not a column list: sql/schema_postgres_rls.sql widens
+        # this key with tenant_id but keeps the name (TBU-308).
         row = self._execute(
             "INSERT INTO profile_settings (profile, ttl_days)"
             " VALUES (%(profile)s, %(ttl_days)s)"
-            " ON CONFLICT (profile) DO UPDATE SET ttl_days = EXCLUDED.ttl_days"
+            " ON CONFLICT ON CONSTRAINT profile_settings_pkey"
+            " DO UPDATE SET ttl_days = EXCLUDED.ttl_days"
             " RETURNING *",
             {"profile": profile, "ttl_days": ttl_days},
             fetch="one",

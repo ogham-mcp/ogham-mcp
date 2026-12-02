@@ -411,7 +411,9 @@ def test_add_alias_issues_on_conflict_do_nothing_and_commits(router, fake_pool, 
     alias_calls = [c for c in router.calls if c[0].startswith("INSERT INTO entity_aliases")]
     assert len(alias_calls) == 1
     assert alias_calls[0][1] == (1, "Al", "work")
-    assert "ON CONFLICT (alias, profile) DO NOTHING" in alias_calls[0][0]
+    assert (
+        "ON CONFLICT ON CONSTRAINT entity_aliases_alias_profile_key DO NOTHING" in alias_calls[0][0]
+    )
     assert fake_pool.connection().commits == 1
 
 

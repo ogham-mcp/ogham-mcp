@@ -511,6 +511,9 @@ def pg_fresh_db():
             # the first pg_fresh_db one ran against a pre-049 entities table,
             # invisible until a write named the column (TBU-277, v0.20).
             "049_entity_evidence_class",
+            # 049 re-creates link_memory_entities with the column-list
+            # ON CONFLICT target; 051 puts the named-constraint one back.
+            "051_on_conflict_on_constraint",
         ):
             path = repo_root / "sql" / "migrations" / f"{name}.sql"
             backend._execute(path.read_text(), fetch="none")

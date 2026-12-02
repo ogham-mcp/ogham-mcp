@@ -1075,7 +1075,7 @@ BEGIN
     entity_upsert AS (
         INSERT INTO entities (canonical_name, entity_type, mention_count, evidence_class)
         SELECT cn, et, 1, entity_evidence_class(et) FROM parsed
-        ON CONFLICT (canonical_name, entity_type) DO UPDATE
+        ON CONFLICT ON CONSTRAINT entities_canonical_name_entity_type_key DO UPDATE
             SET mention_count = entities.mention_count + 1,
                 evidence_class = CASE
                     WHEN entity_evidence_rank(EXCLUDED.evidence_class)
@@ -1469,7 +1469,7 @@ BEGIN
         p_token_count, p_importance, p_model_used,
         p_tldr_one_line, p_tldr_short
     )
-    ON CONFLICT (profile_id, topic_key) DO UPDATE SET
+    ON CONFLICT ON CONSTRAINT topic_summaries_profile_topic_unique DO UPDATE SET
         content = EXCLUDED.content,
         embedding = EXCLUDED.embedding,
         source_count = EXCLUDED.source_count,
@@ -2106,3 +2106,30 @@ REVOKE EXECUTE ON FUNCTION suggest_unlinked_by_shared_entities(uuid, text, integ
 -- ── Comment restored with the 047 backport ──────────────────────────────
 COMMENT ON FUNCTION in_result_contradictions(p_profile text, p_memory_ids uuid[]) IS
     'Contradiction pairs with both endpoints inside a result set, oriented stale -> newer by created_at. Complements gap_contradictions_for_ids, which covers only pairs reaching outside the set. See TBU-207.';
+
+-- ── Filtered vector search: iterative HNSW scans (migration 050, TBU-306) ──
+-- Without this a profile that is a small share of the table can get 0 rows
+-- back from the HNSW path (filter applied after the index scan). Rationale
+-- and measurements in sql/migrations/050_hnsw_iterative_scan.sql. Must stay
+-- AFTER every vector-search function definition: CREATE OR REPLACE resets it.
+DO $$
+DECLARE
+    v text;
+    f regprocedure;
+BEGIN
+    SELECT extversion INTO v FROM pg_extension WHERE extname = 'vector';
+    IF v IS NULL OR string_to_array(split_part(v, '-', 1), '.')::int[] < ARRAY[0, 8] THEN
+        RAISE NOTICE 'pgvector % < 0.8: hnsw.iterative_scan not available, skipping', v;
+        RETURN;
+    END IF;
+    FOR f IN
+        SELECT p.oid::regprocedure
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND p.proname IN ('hybrid_search_memories', 'auto_link_memory', 'wiki_topic_search')
+    LOOP
+        EXECUTE format('ALTER FUNCTION %s SET hnsw.iterative_scan = %L', f, 'relaxed_order');
+    END LOOP;
+END
+$$;

@@ -200,12 +200,14 @@ class PostgresEntityGraph:
     # -- aliases -----------------------------------------------------
 
     def add_alias(self, entity_id: int, alias: str, profile: str) -> None:
+        # ON CONSTRAINT, not a column list: sql/schema_postgres_rls.sql widens
+        # this key with tenant_id but keeps the name (TBU-308).
         with self._pool.connection() as conn, conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO entity_aliases(entity_id, alias, profile)
                      VALUES (%s, %s, %s)
-                ON CONFLICT (alias, profile) DO NOTHING
+                ON CONFLICT ON CONSTRAINT entity_aliases_alias_profile_key DO NOTHING
                 """,
                 (entity_id, alias, profile),
             )
@@ -352,12 +354,14 @@ class PostgresEntityGraph:
         alone so an existing entity is never demoted.
         """
         check_evidence_class(evidence_class)
+        # ON CONSTRAINT, not a column list: sql/schema_postgres_rls.sql widens
+        # this key with tenant_id but keeps the name (TBU-308).
         with self._pool.connection() as conn, conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO entities (canonical_name, entity_type, evidence_class)
                 VALUES (%s, %s, %s)
-                ON CONFLICT (canonical_name, entity_type) DO UPDATE
+                ON CONFLICT ON CONSTRAINT entities_canonical_name_entity_type_key DO UPDATE
                     SET canonical_name = EXCLUDED.canonical_name
                 RETURNING id
                 """,

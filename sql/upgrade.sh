@@ -57,6 +57,26 @@ if ! psql "$1" -c "SELECT 1" > /dev/null 2>&1; then
     exit 1
 fi
 
+# Tenant isolation (sql/schema_postgres_rls.sql, TBU-308). Several migrations
+# re-create SECURITY DEFINER functions and 044 turns FORCE ROW LEVEL SECURITY
+# off, which undoes the template. Warn loudly; ogham serve then refuses to start
+# until the template is re-run (PostgresBackend._check_tenant_isolation).
+tenant_rls=$(psql "$1" -tA -c "SELECT to_regclass('public.ogham_tenant_roles') IS NOT NULL" 2>/dev/null)
+tenant_rls_warning() {
+    echo "" >&2
+    echo "######################################################################" >&2
+    echo "# WARNING: tenant isolation (sql/schema_postgres_rls.sql) is installed." >&2
+    echo "# These migrations UNDO part of it. Tenants could read each other's" >&2
+    echo "# memories, so ogham serve will REFUSE TO START until you re-run:" >&2
+    echo "#   psql \"\$ADMIN_DATABASE_URL\" -v ON_ERROR_STOP=1 \\" >&2
+    echo "#        -v default_tenant=<uuid> -f sql/schema_postgres_rls.sql" >&2
+    echo "######################################################################" >&2
+    echo "" >&2
+}
+if [ "$tenant_rls" = "t" ]; then
+    tenant_rls_warning
+fi
+
 # Check pgvector version for halfvec support
 pgvector_version=$(psql "$1" -t -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'" 2>/dev/null | tr -d ' ')
 if [ -n "$pgvector_version" ]; then
@@ -90,3 +110,8 @@ done
 
 echo ""
 echo "Done. Applied $count migration(s)."
+
+# Repeat at the end, where it cannot scroll away.
+if [ "$tenant_rls" = "t" ]; then
+    tenant_rls_warning
+fi
