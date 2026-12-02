@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.21.1] - 2026-12-02 -- First PyPI release of 0.21
+
+0.21.0 was tagged on GitHub but not published to PyPI: two links in the README
+were relative and would not have worked on the PyPI page. 0.21.1 is 0.21.0
+with those links fixed. Everything listed under 0.21.0 below ships in this
+release.
+
 ## [0.21.0] - 2026-12-02 -- Tenant isolation for Postgres-direct, and filtered search that cannot come back short
 
 ### Added
