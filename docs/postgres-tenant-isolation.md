@@ -135,11 +135,11 @@ that every row must also pass -- so 019's policy cannot widen access. Nothing of
 ## Not covered
 
 - Supabase installs. Their schemas use a different model.
-- The Go CLI (`ogham-cli`) in native mode, where it connects to the database
-  itself instead of going through the Python server. It saves profile settings with
-  `ON CONFLICT (profile)`, which matches no constraint once the template makes
-  that key per-tenant, so those writes fail. Use the Python `ogham` against a
-  tenant database until the CLI is updated.
+- The Go CLI (`ogham-cli`) before v0.14.2, in native mode, where it connects
+  to the database itself instead of going through the Python server. Those
+  releases fail when saving a profile TTL against a tenant database. v0.14.2
+  and later work: point `DATABASE_URL` at the tenant's role, as with the
+  Python server.
 - Statistics side channels. Postgres keeps planner statistics per table, not
   per tenant. A tenant can run `EXPLAIN` with a guessed value and read the row
   estimate, which can reveal another tenant's profile names and other
