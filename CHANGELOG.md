@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.21.2] - 2026-12-02 -- Migration 050 works for non-superusers
+
+### Fixed
+
+- **Migration 050 failed when applied by an ordinary owner role.** It stopped
+  with `permission denied to set parameter "hnsw.iterative_scan"`. Until
+  pgvector is loaded in the session, Postgres treats `hnsw.*` as an unknown
+  setting that only a superuser may attach to a function, and on managed
+  Postgres, Neon and Supabase the owner is not a superuser. The 050 step, in
+  the migration and in all three schema files, now loads pgvector first. If
+  050 failed for you on 0.21.1, re-run it; it is safe to run again.
+
 ## [0.21.1] - 2026-12-02 -- First PyPI release of 0.21
 
 0.21.0 was tagged on GitHub but not published to PyPI: two links in the README
