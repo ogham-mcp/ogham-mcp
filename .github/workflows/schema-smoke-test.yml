@@ -31,10 +31,18 @@ jobs:
     # can't be smoke-tested here. Parity with schema_postgres.sql is enforced
     # by tests/test_schema_parity.py instead.
     runs-on: ubuntu-latest
+    # Postgres majors (TBU-327): 16 is the floor this file always ran on; 18 is
+    # what production runs; 19 is the CloudNativePG 1.31 default. 17 is covered
+    # by ci.yml's postgres job. The runner's psql client stays at 16, which is
+    # also what an operator on an older client hits.
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "18", "19"]
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg${{ matrix.pg }}
         env:
           POSTGRES_USER: ogham
           POSTGRES_PASSWORD: ogham_test
@@ -127,9 +135,17 @@ jobs:
   # Upgrade path test: apply old schema, run all migrations in order, smoke-test.
   upgrade-path:
     runs-on: ubuntu-latest
+    # Postgres majors (TBU-327): 16 is the floor this file always ran on; 18 is
+    # what production runs; 19 is the CloudNativePG 1.31 default. 17 is covered
+    # by ci.yml's postgres job. The runner's psql client stays at 16, which is
+    # also what an operator on an older client hits.
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "18", "19"]
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg${{ matrix.pg }}
         env:
           POSTGRES_USER: ogham
           POSTGRES_PASSWORD: ogham_test
