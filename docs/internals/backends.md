@@ -73,10 +73,6 @@ All search/retrieval methods are decorated with `@with_retry(max_attempts=2, bas
 
 Uses PostgREST client library. Calls the same PostgreSQL functions via Supabase RPC. Original backend — likely being superseded by PostgresBackend for self-hosted deployments.
 
-## GatewayBackend (`backends/gateway.py`)
-
-HTTP proxy that delegates all operations to a remote Ogham gateway REST API. Configured via `OGHAM_GATEWAY_URL` and `OGHAM_API_KEY`. Used when running Ogham as a shared service.
-
 ## Database Schema
 
 ### Tables

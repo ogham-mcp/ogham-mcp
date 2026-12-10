@@ -1,6 +1,6 @@
 [project]
 name = "ogham-mcp"
-version = "0.21.2"
+version = "0.22.0"
 description = "Shared memory MCP server — persistent, searchable, cross-client"
 # Without `readme` the published METADATA carries a zero-byte description, so
 # the PyPI page shows the one-line summary and no route to the repo or docs.
@@ -38,8 +38,11 @@ dependencies = [
     # fastmcp only asks for mcp>=1.24, so mcp is floored here directly: 1.30.0
     # fixes CVE-2026-116684/5/6 and CVE-2026-59951, 1.28.1 / 1.27.2 the PYSECs.
     # We do not import mcp ourselves; this line exists only as a constraint.
-    "fastmcp>=3.4.10,<4",
-    "mcp>=1.30,<2",
+    # 4.2.8 (2026-12-10): 4.2.7 fixes GHSA-53cj-f5h2-r9x2 (resource URI respelling
+    # bypasses authorization, >=4.0.0,<4.2.7). Ogham serves no resources and uses
+    # no auth, so not exploitable here; floored so a release never pins it.
+    "fastmcp>=4.2.8,<5",
+    "mcp>=2.3,<3",
     # Upper bounds (TBU-279): each is the next major above what uv.lock tests.
     # openai 3.x is covered by test-resolved-for-users in ci.yml.
     "postgrest>=2.0,<3",

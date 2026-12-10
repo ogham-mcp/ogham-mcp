@@ -22,7 +22,7 @@ Complete technical documentation of the ogham-mcp codebase (v0.8.0).
 | Doc | Covers |
 |-----|--------|
 | [backends.md](backends.md) | Protocol interface, PostgresBackend (psycopg pool), SQL function catalog |
-| [supabase-gateway.md](supabase-gateway.md) | SupabaseBackend (PostgREST), GatewayBackend (HTTP proxy) |
+| [supabase-gateway.md](supabase-gateway.md) | SupabaseBackend (PostgREST) |
 
 ## Integration & Operations
 

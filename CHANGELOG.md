@@ -4,6 +4,65 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.22.0] - 2026-12-10 -- FastMCP 4 and MCP 2026-07-28, explicit supersede
+
+### Added
+
+- **Explicit supersede on store.** `store_memory` takes `supersedes`, a list
+  of memory IDs in the same profile that the new memory replaces, and
+  `ogham store` takes `--supersedes id1,id2`. Each one gets a `contradicts`
+  edge from the new memory. Search already ranks the older end of a
+  `contradicts` edge last and marks it `superseded_by`, so the old memory
+  stays stored but stops answering as if it were current. A malformed ID, or
+  one not found in the profile, rejects the whole store before anything is
+  embedded or written. If an edge fails after the memory is stored, the
+  response lists it in `supersede_failed` instead of raising.
+
+### Changed
+
+- **FastMCP 4.2.8 and the MCP Python SDK 2.3.0.** Up from fastmcp 3.4.11 and
+  mcp 1.30.0. The floor is 4.2.8 because 4.2.7 fixes GHSA-53cj-f5h2-r9x2;
+  Ogham serves no MCP resources and uses no auth, so it was not exposed. The
+  server now speaks MCP 2026-07-28 to clients that ask for it. That revision
+  is stateless, with no initialize handshake and no session id, and it uses
+  `server/discover`. Claude Code and ogham-cli v0.14.x both negotiate
+  2026-07-28 against this server. Clients still on the initialize handshake
+  negotiate 2025-11-25, and older clients get the revision they ask for. Tool
+  names, input and output schemas, prompts and call results do not change. A
+  client will notice these changes:
+  - every tool now has a `title`, generated from its name;
+  - tool descriptions no longer include the docstring's `Returns:` and
+    `Raises:` sections, which affects four importer tools. Each still names
+    the environment variables it needs, and the output schema still gives
+    the result's shape;
+  - the `experimental` capability is gone, and `prompts` and `resources` now
+    advertise `listChanged`;
+  - the three dashboard tools serve their UI from a new `ui://` URI;
+  - **clients on the handshake are no longer told about the MCP Apps UI
+    extension (`io.modelcontextprotocol/ui`).** The SDK strips capability
+    extensions on revisions before 2026. Only clients on 2026-07-28 see it;
+  - the SSE transport still works but stays deprecated. Use streamable HTTP.
+
+### Removed
+
+- **`DATABASE_BACKEND=gateway`.** The managed gateway it talked to is no
+  longer running, so the backend worked for nobody. A config that still names
+  it now stops at startup with a message saying so. Leftover `OGHAM_API_KEY`
+  and `OGHAM_GATEWAY_URL` variables are ignored. Use `postgres` or `supabase`
+  with your own database.
+
+### Fixed
+
+- **`updated_at` moves on an edit, not on a search.** The
+  `memories_updated_at` trigger fired on every update, and every search
+  updates the access count of each memory it returns, so `updated_at` became
+  "last read". The trigger now fires only when `content`, `metadata`, `tags`,
+  `source`, `profile` or `expires_at` changes. Access counts, decay and
+  confidence feedback leave it alone. Ranking never used `updated_at`, so
+  search results do not change. Values already stored are not rewritten,
+  because the real edit times were never kept. Run migration 052
+  (`sql/upgrade.sh` applies it).
+
 ## [0.21.2] - 2026-12-02 -- Migration 050 works for non-superusers
 
 ### Fixed

@@ -113,7 +113,7 @@ Four detection layers applied before any content is stored:
 3. **URL credentials**: `://user:password@host`
 4. **Generic env var names**: `password=`, `database_url=`, `private_key=`, `webhook_secret=`, etc.
 
-All matches are replaced with `***MASKED***`. This runs on every store path — MCP tools, hooks, gateway, and CLI.
+All matches are replaced with `***MASKED***`. This runs on every store path — MCP tools, hooks, and CLI.
 
 ## Configuration
 

@@ -45,8 +45,8 @@ AI Client (Claude Code, etc.)
 │ embeddings│ │ Delegates to:   │
 │ .py      │ │ - SupabaseBackend│
 │          │ │ - PostgresBackend│
-│ Providers:│ │ - GatewayBackend│
-│ - Ollama │ └────────┬─────────┘
+│ Providers:│ └────────┬─────────┘
+│ - Ollama │          │
 │ - OpenAI │          │
 │ - Mistral│          ▼
 │ - Voyage │   PostgreSQL + pgvector
@@ -79,7 +79,6 @@ AI Client (Claude Code, etc.)
 | `protocol.py` | Abstract protocol defining the backend interface |
 | `supabase.py` | PostgREST/Supabase backend (original, uses `postgrest` library) |
 | `postgres.py` | Direct PostgreSQL backend (uses `psycopg` connection pool) |
-| `gateway.py` | HTTP gateway backend (delegates to a remote Ogham gateway API) |
 
 ### MCP Interface (`tools/`)
 
@@ -117,7 +116,7 @@ Key settings:
 
 | Setting | Default | Purpose |
 |---------|---------|---------|
-| `DATABASE_BACKEND` | `supabase` | `supabase`, `postgres`, or `gateway` |
+| `DATABASE_BACKEND` | `supabase` | `supabase` or `postgres` |
 | `DATABASE_URL` | — | PostgreSQL connection string (for `postgres` backend) |
 | `SUPABASE_URL` / `SUPABASE_KEY` | — | Supabase credentials (for `supabase` backend) |
 | `EMBEDDING_PROVIDER` | `ollama` | `ollama`, `openai`, `mistral`, or `voyage` |
@@ -200,7 +199,6 @@ All database operations go through `database.py`, which lazily creates a singlet
 
 - `"supabase"` → `SupabaseBackend` — uses PostgREST client library, calls Supabase RPC functions
 - `"postgres"` → `PostgresBackend` — direct SQL via `psycopg` connection pool
-- `"gateway"` → `GatewayBackend` — HTTP proxy to a remote Ogham gateway
 
 ### Key Operations
 

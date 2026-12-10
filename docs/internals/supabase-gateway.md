@@ -1,4 +1,4 @@
-# Ogham MCP — Supabase & Gateway Backends
+# Ogham MCP — Supabase Backend
 
 ## SupabaseBackend (`backends/supabase.py`)
 
@@ -50,56 +50,5 @@ client.table("memories").select("*").eq("profile", profile).order("created_at", 
 - No direct cursor-based pagination (uses offset/limit instead)
 - Being superseded by PostgresBackend for self-hosted deployments
 
-## GatewayBackend (`backends/gateway.py`)
-
-HTTP proxy backend that delegates all operations to a remote Ogham gateway REST API. Used when running Ogham as a shared service.
-
-### Configuration
-
-- `OGHAM_GATEWAY_URL` — Base URL of the gateway (e.g. `https://ogham.example.com`)
-- `OGHAM_API_KEY` — Bearer token for authentication
-
-### Architecture
-
-```text
-Client → GatewayBackend → HTTP → Ogham Gateway Server → PostgresBackend → PostgreSQL
-```
-
-### HTTP Client
-
-- Uses `httpx.Client` (sync) with configurable timeout
-- All requests include `Authorization: Bearer {api_key}` header
-- Content-Type: `application/json`
-
-### Endpoint Mapping
-
-Every `DatabaseBackend` protocol method maps to a REST endpoint:
-
-| Method | HTTP | Endpoint |
-|--------|------|----------|
-| `store_memory` | POST | `/api/memories` |
-| `get_memory_by_id` | GET | `/api/memories/{id}` |
-| `update_memory` | PATCH | `/api/memories/{id}` |
-| `delete_memory` | DELETE | `/api/memories/{id}` |
-| `search_memories` | POST | `/api/search` |
-| `hybrid_search_memories` | POST | `/api/search/hybrid` |
-| `list_recent_memories` | GET | `/api/memories?profile=...&limit=...` |
-| `explore_memory_graph` | POST | `/api/graph/explore` |
-| `get_related_memories` | POST | `/api/graph/related` |
-| `auto_link_memory` | POST | `/api/graph/link/{id}` |
-| `get_memory_stats` | GET | `/api/stats/{profile}` |
-| `list_profiles` | GET | `/api/profiles` |
-| `health_check` | GET | `/api/health` |
-| ... | ... | ... |
-
-### Error Handling
-
-- HTTP errors (4xx, 5xx) are caught and re-raised as appropriate exceptions
-- Connection errors trigger retries (via the standard `@with_retry` decorator)
-- Response JSON is parsed and returned in the same dict format as other backends
-
-### Use Cases
-
-- Multi-user deployments where a central Ogham server serves multiple clients
-- Environments where clients can't have direct database access
-- Separating the MCP interface from the storage layer
+`DATABASE_BACKEND=gateway` was removed in v0.22.0: the managed gateway it
+talked to is no longer running. Use `postgres` or `supabase`.
