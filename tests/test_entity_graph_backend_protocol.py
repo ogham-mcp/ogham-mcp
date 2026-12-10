@@ -63,12 +63,11 @@ def test_protocol_declares_the_contradiction_lookups():
 
 
 def test_every_backend_implements_the_contradiction_lookups():
-    """Postgres implements both; Supabase and Gateway degrade deliberately."""
-    from ogham.backends.gateway import GatewayBackend
+    """Postgres implements both; Supabase degrades deliberately."""
     from ogham.backends.postgres import PostgresBackend
     from ogham.backends.supabase import SupabaseBackend
 
-    for backend in (PostgresBackend, SupabaseBackend, GatewayBackend):
+    for backend in (PostgresBackend, SupabaseBackend):
         for method in _CONTRADICTION_LOOKUPS:
             assert callable(getattr(backend, method, None)), (
                 f"{backend.__name__} missing method {method}"

@@ -176,6 +176,11 @@ def store(
         "--inscribe/--no-inscribe",
         help="Enable or disable inscribe for this command",
     ),
+    supersedes: Optional[str] = typer.Option(
+        None,
+        "--supersedes",
+        help="Comma-separated IDs of memories this one replaces (same profile)",
+    ),
 ):
     """Store a new memory."""
     from ogham.flow_control import disabled_message, inscribe_enabled, temporary_flow_overrides
@@ -196,7 +201,7 @@ def store(
                 console.print(f"[yellow]{disabled_message('inscribe')}[/yellow]")
             return
 
-        _store_impl(content, profile, tags, tags_csv, source, output_json)
+        _store_impl(content, profile, tags, tags_csv, source, output_json, supersedes)
 
 
 def _store_impl(
@@ -206,6 +211,7 @@ def _store_impl(
     tags_csv: str | None,
     source: str,
     output_json: bool,
+    supersedes: str | None = None,
 ) -> None:
     from ogham.config import settings
     from ogham.service import store_memory_enriched
@@ -216,12 +222,22 @@ def _store_impl(
     if tags_csv:
         merged_tags.extend(t.strip() for t in tags_csv.split(",") if t.strip())
 
-    result = store_memory_enriched(
-        content=content,
-        profile=target,
-        source=source,
-        tags=merged_tags or None,
-    )
+    try:
+        result = store_memory_enriched(
+            content=content,
+            profile=target,
+            source=source,
+            tags=merged_tags or None,
+            supersedes=[i.strip() for i in supersedes.split(",") if i.strip()]
+            if supersedes
+            else None,
+        )
+    except ValueError as e:
+        if output_json:
+            print(json.dumps({"status": "error", "error": str(e)}))
+        else:
+            console.print(f"[red]{e}[/red]")
+        raise typer.Exit(code=1) from e
 
     if output_json:
         print(json.dumps(result, default=str))

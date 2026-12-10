@@ -187,3 +187,29 @@ def test_transport_accepts_supported_values(monkeypatch, value):
     from ogham.config import Settings
 
     assert Settings().server_transport == value
+
+
+def test_gateway_backend_is_refused_with_a_reason(monkeypatch):
+    """TBU-315 removed the client for the suspended managed gateway. A config
+    still naming it must fail at startup and say why, not fall through to
+    another backend."""
+    monkeypatch.setenv("DATABASE_BACKEND", "gateway")
+
+    from ogham.config import Settings
+
+    with pytest.raises(ValueError, match="managed gateway"):
+        Settings()
+
+
+def test_leftover_gateway_env_vars_are_ignored(monkeypatch):
+    """An .env from the gateway era still carries OGHAM_API_KEY and
+    OGHAM_GATEWAY_URL; with the backend switched they must not break startup."""
+    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv("OGHAM_API_KEY", "ogham_old_key")
+    monkeypatch.setenv("OGHAM_GATEWAY_URL", "https://api.example.invalid")
+
+    from ogham.config import Settings
+
+    s = Settings()
+    assert s.database_backend == "postgres"
+    assert not hasattr(s, "gateway_api_key")

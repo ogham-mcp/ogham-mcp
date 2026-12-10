@@ -92,11 +92,15 @@ def test_functions_carry_iterative_scan(be):
 
 
 SMALL, BIG = "tbu306-small", "tbu306-big"
+# Pin the pre-fix behaviour explicitly. RESET used to be enough, but pgvector
+# 1.0.0 changed the server default of hnsw.iterative_scan from off to
+# strict_order, so a RESET function fell back to a default that already
+# fixes the under-return and the break-the-fix step proved nothing.
 RESET_HYBRID = (
     "DO $$ DECLARE f regprocedure; BEGIN "
     "FOR f IN SELECT oid::regprocedure FROM pg_proc "
     "WHERE proname = 'hybrid_search_memories' "
-    "LOOP EXECUTE format('ALTER FUNCTION %s RESET hnsw.iterative_scan', f); "
+    "LOOP EXECUTE format('ALTER FUNCTION %s SET hnsw.iterative_scan = off', f); "
     "END LOOP; END $$"
 )
 N_SMALL, N_BIG, K = 15, 600, 10

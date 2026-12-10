@@ -220,6 +220,7 @@ def store_memory(
     tags: ListStr = None,
     metadata: DictAny = None,
     auto_link: bool = True,
+    supersedes: ListStr = None,
 ) -> dict[str, Any]:
     """Store a memory in the active profile with automatic embedding generation.
 
@@ -229,6 +230,8 @@ def store_memory(
         tags: Categorization tags for filtering (e.g. ["project:foo", "type:decision"]).
         metadata: Additional structured data to store alongside the memory.
         auto_link: Automatically link to similar existing memories (default True).
+        supersedes: IDs of memories in this profile that this one replaces. They
+            stay stored but rank below it. An unknown ID rejects the whole store.
     """
     from ogham.flow_control import disabled_payload, inscribe_enabled
 
@@ -246,6 +249,7 @@ def store_memory(
         tags=tags,
         metadata=metadata,
         auto_link=auto_link,
+        supersedes=supersedes,
     )
     # Debounced topic-summary recompute per tag (T1.4 Phase 6 hook).
     enqueue_for_tags(active_profile, tags)

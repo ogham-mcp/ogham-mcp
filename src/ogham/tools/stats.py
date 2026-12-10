@@ -73,9 +73,6 @@ def get_runtime_config() -> dict[str, Any]:
         config["database"]["supabase_key"] = _mask_secret(settings.supabase_key)
     elif settings.database_backend == "postgres":
         config["database"]["database_url"] = _mask_secret(settings.database_url)
-    elif settings.database_backend == "gateway":
-        config["database"]["gateway_url"] = settings.gateway_url
-        config["database"]["gateway_api_key"] = _mask_secret(settings.gateway_api_key)
 
     # Provider-specific fields
     provider = settings.embedding_provider

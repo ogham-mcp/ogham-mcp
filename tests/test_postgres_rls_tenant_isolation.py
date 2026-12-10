@@ -1354,10 +1354,14 @@ def test_template_refuses_an_install_without_migration_051():
 
 # ── Small tenant in a big shared table: migration 050 under RLS ─────────────
 
+# Pin the pre-fix behaviour explicitly. RESET used to be enough, but pgvector
+# 1.0.0 changed the server default of hnsw.iterative_scan from off to
+# strict_order, so a RESET function fell back to a default that already
+# fixes the under-return and the break-the-fix step proved nothing.
 _RESET_HYBRID_ITERATIVE = (
     "DO $$ DECLARE f regprocedure; BEGIN "
     "FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE proname = 'hybrid_search_memories' "
-    "LOOP EXECUTE format('ALTER FUNCTION %s RESET hnsw.iterative_scan', f); END LOOP; END $$"
+    "LOOP EXECUTE format('ALTER FUNCTION %s SET hnsw.iterative_scan = off', f); END LOOP; END $$"
 )
 
 

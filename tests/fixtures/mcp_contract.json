@@ -1,0 +1,2438 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "content": "contract test memory",
+        "tags": [
+          "type:fact"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "text": "{\"id\":\"00000000-0000-0000-0000-000000000001\",\"profile\":\"default\",\"status\":\"stored\"}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "structured_content": {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "profile": "default",
+          "status": "stored"
+        }
+      },
+      "tool": "store_memory"
+    },
+    {
+      "arguments": {
+        "limit": 1,
+        "query": "contract test"
+      },
+      "result": {
+        "content": [
+          {
+            "text": "{\"results\":[{\"id\":\"00000000-0000-0000-0000-000000000002\",\"content\":\"contract test memory\",\"tags\":[\"type:fact\"],\"relevance\":0.9}],\"wiki_preamble\":[],\"gap_note\":null}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "structured_content": {
+          "gap_note": null,
+          "results": [
+            {
+              "content": "contract test memory",
+              "id": "00000000-0000-0000-0000-000000000002",
+              "relevance": 0.9,
+              "tags": [
+                "type:fact"
+              ]
+            }
+          ],
+          "wiki_preamble": []
+        }
+      },
+      "tool": "hybrid_search"
+    },
+    {
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "text": "[{\"profile\":\"default\",\"count\":3,\"active\":true}]",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "structured_content": {
+          "result": [
+            {
+              "active": true,
+              "count": 3,
+              "profile": "default"
+            }
+          ]
+        }
+      },
+      "tool": "list_profiles"
+    },
+    {
+      "arguments": {
+        "profile": "default",
+        "ttl_days": 30
+      },
+      "result": {
+        "content": [
+          {
+            "text": "{\"status\":\"configured\",\"profile\":\"default\",\"ttl_days\":30}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "structured_content": {
+          "profile": "default",
+          "status": "configured",
+          "ttl_days": 30
+        }
+      },
+      "tool": "set_profile_ttl"
+    },
+    {
+      "arguments": {
+        "topic": "nothing-here"
+      },
+      "result": {
+        "content": [
+          {
+            "text": "{\"status\":\"not_cached\",\"topic_key\":\"nothing-here\",\"profile\":\"default\",\"message\":\"No cached summary for 'nothing-here' in profile 'default'. Use compile_wiki to generate one.\"}",
+            "type": "text"
+          }
+        ],
+        "is_error": false,
+        "structured_content": {
+          "message": "No cached summary for 'nothing-here' in profile 'default'. Use compile_wiki to generate one.",
+          "profile": "default",
+          "status": "not_cached",
+          "topic_key": "nothing-here"
+        }
+      },
+      "tool": "query_topic_summary"
+    },
+    {
+      "arguments": {
+        "format": "bogus"
+      },
+      "result": {
+        "content": [
+          {
+            "text": "Error calling tool 'export_profile': format must be 'json', 'markdown', or 'okf'",
+            "type": "text"
+          }
+        ],
+        "is_error": true,
+        "structured_content": null
+      },
+      "tool": "export_profile"
+    },
+    {
+      "arguments": {
+        "content": 123,
+        "tags": "x"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text"
+          }
+        ],
+        "is_error": true,
+        "structured_content": null
+      },
+      "tool": "store_memory"
+    },
+    {
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "text": "Unknown tool: 'no_such_tool'",
+            "type": "text"
+          }
+        ],
+        "is_error": true,
+        "structured_content": null
+      },
+      "tool": "no_such_tool"
+    }
+  ],
+  "capabilities": [
+    "extensions",
+    "logging",
+    "prompts",
+    "resources",
+    "tools"
+  ],
+  "handshake": {
+    "capabilities": [
+      "logging",
+      "prompts",
+      "resources",
+      "tools"
+    ],
+    "protocol_version": "2025-11-25"
+  },
+  "prompts": {
+    "cleanup_check": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "arguments": [],
+      "description": "Preview what expired memory cleanup would do.",
+      "name": "cleanup_check"
+    },
+    "find_decisions": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "arguments": [
+        {
+          "name": "topic",
+          "required": true
+        }
+      ],
+      "description": "Find decisions made about a specific topic.",
+      "name": "find_decisions"
+    },
+    "profile_overview": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "arguments": [],
+      "description": "Show an overview of the active memory profile.",
+      "name": "profile_overview"
+    },
+    "summarize_recent": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "arguments": [
+        {
+          "description": "Provide a value matching the following JSON schema: {\"type\":\"integer\"}. Encode non-string values as JSON.",
+          "name": "limit",
+          "required": false
+        }
+      ],
+      "description": "Summarize recent memories in the active profile.",
+      "name": "summarize_recent"
+    }
+  },
+  "protocol_version": "2026-07-28",
+  "server_name": "Ogham",
+  "tools": {
+    "advance_lifecycle": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Run the lifecycle advancement sweep for a profile.\n\nOrdinarily the sweep fires at session start. Call this to force\nit (useful after bulk imports or dashboard testing).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target profile. Defaults to the active profile."
+          }
+        },
+        "type": "object"
+      },
+      "name": "advance_lifecycle",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Advance Lifecycle"
+    },
+    "backfill_entities_tool": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Populate entities + memory_entities for existing memory rows.\n\nOne-shot per deployment after migration 036 (v0.14). Live writes after\nv0.14 are linked automatically; this covers historical rows.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_size": {
+            "default": 200,
+            "description": "Rows per fetch.",
+            "type": "integer"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Restrict to one profile, or None to walk every memory\nin the active backend."
+          }
+        },
+        "type": "object"
+      },
+      "name": "backfill_entities_tool",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Backfill Entities Tool"
+    },
+    "cleanup_expired": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Delete expired memories in the active profile. Expired memories are already\nhidden from searches and listings \u2014 this permanently removes them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "cleanup_expired",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Cleanup Expired"
+    },
+    "compile_wiki": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Compile a topic into a synthesized markdown wiki page.\n\nResolves source memories tagged with `topic`, runs the same compile\npipeline the background executor uses (hash-check short-circuit,\nLLM synthesize, embed, atomic upsert), and returns the resulting\nmarkdown with a YAML frontmatter provenance stamp.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "When True, bypass the source-hash short-circuit and\nre-synthesize even if sources haven't changed. Use to\nre-compile with a different provider/model on the same\nsource set without manually marking the existing summary\nstale. Default False (cheapest behaviour).",
+            "type": "boolean"
+          },
+          "force_oversize": {
+            "default": false,
+            "description": "When True, override the\nsettings.compile_max_sources cap. Default False -- topics\nwith more sources than the cap are refused with\n`status=\"skipped_oversize\"` to protect against mega-rollup\ntags producing JSON-malformed LLM outputs.",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional model override (e.g. \"gpt-4o-mini\",\n\"gemini-2.5-flash\"). Defaults to settings.llm_model."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional LLM provider override (e.g. \"openai\",\n\"gemini\"). Defaults to settings.llm_provider."
+          },
+          "topic": {
+            "description": "Tag string. Memories carrying this tag in the active\nprofile are the synthesis sources.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "type": "object"
+      },
+      "name": "compile_wiki",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Compile Wiki"
+    },
+    "compress_old_memories": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Compress old, inactive memories to save space and reduce search noise.\n\nMemories compress gradually:\n- Level 0 (recent): full text preserved\n- Level 1 (7+ days, low activity): compressed to key sentences (~30%)\n- Level 2 (30+ days, low activity): compressed to one-line summary + tags\n\nHigh-importance, frequently-accessed, or high-confidence memories\nresist compression. Original content is always preserved for restoration.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "compress_old_memories",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Compress Old Memories"
+    },
+    "contradict_memory": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Contradict a memory's confidence -- mark it as disputed or outdated.\n\nDecreases the memory's confidence score, making it rank lower in future searches.\nThe memory isn't deleted, just deprioritised. Call this when a memory is found to be\ninaccurate or superseded.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "memory_id": {
+            "description": "The UUID of the memory to contradict.",
+            "type": "string"
+          },
+          "strength": {
+            "default": 0.15,
+            "description": "How strongly to contradict (0.0-0.5, default 0.15). Lower = stronger.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "name": "contradict_memory",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Contradict Memory"
+    },
+    "current_profile": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Show which memory profile is currently active.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "current_profile",
+      "outputSchema": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "title": "Current Profile"
+    },
+    "delete_memory": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Delete a memory by its ID.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "memory_id": {
+            "description": "The UUID of the memory to delete.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "name": "delete_memory",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Delete Memory"
+    },
+    "describe_predicates": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "List the entity-graph predicate vocabulary with portable URIs.\n\nEach predicate carries a stable ``ogham_uri`` identity\n(``https://ogham-mcp.dev/vocab#<PREDICATE>``) and, where a genuine\nequivalent exists, a ``schema_org_uri`` alignment. ``iirds_uri`` is\nreserved (all null pending TBU-128). Read-only; no arguments.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "describe_predicates",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "x-fastmcp-wrap-result": true
+      },
+      "title": "Describe Predicates"
+    },
+    "explore_knowledge": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Explore what you know about a topic. Finds relevant memories then\nexpands via relationship graph to pull in connected context.\n\nReturns direct matches (depth=0) and related memories (depth=1+)\nwith relationship type and strength.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "default": 1,
+            "description": "How many relationship hops to traverse (0=search only, 1=default).",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 5,
+            "description": "Number of seed results from hybrid search.",
+            "type": "integer"
+          },
+          "min_strength": {
+            "default": 0.5,
+            "description": "Minimum edge strength to traverse (default 0.5).",
+            "type": "number"
+          },
+          "query": {
+            "description": "Natural language query \u2014 \"what do I know about X?\"",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter seed results to memories from this source."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter seed results to memories with any of these tags."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "explore_knowledge",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "x-fastmcp-wrap-result": true
+      },
+      "title": "Explore Knowledge"
+    },
+    "export_profile": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Export all memories in the active profile.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "default": "json",
+            "description": "Output format -- \"json\", \"markdown\", or \"okf\".\n\"okf\" writes an OKF v0.3 bundle directory to the current working\ndirectory and returns its path in the \"data\" field.",
+            "type": "string"
+          },
+          "include_viewer": {
+            "default": true,
+            "description": "When format=\"okf\", also write a self-contained\nviewer.html at the bundle root for offline graph browsing.\nDefault True. Ignored for non-OKF formats.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "export_profile",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Export Profile"
+    },
+    "find_derivatives": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Find every edge that (transitively) cites source_id in its derived_from.\n\nsource_id is an edge id (numeric string) or a memory uuid. Impact analysis:\n\"if this fact is retracted, what depends on it?\" profile defaults to active.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "max_depth": {
+            "default": 10,
+            "type": "integer"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id"
+        ],
+        "type": "object"
+      },
+      "name": "find_derivatives",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Find Derivatives"
+    },
+    "find_related": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Find everything related to a specific memory by traversing relationship edges.\n\nUse for impact analysis \u2014 \"what else connects to this memory?\" Optionally\nfilter by relationship type (e.g. only decisions that support this memory).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "default": 1,
+            "description": "How many hops to traverse (default 1).",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "description": "Maximum results to return (default 20).",
+            "type": "integer"
+          },
+          "memory_id": {
+            "description": "The UUID of the starting memory.",
+            "type": "string"
+          },
+          "min_strength": {
+            "default": 0.5,
+            "description": "Minimum edge strength to follow (default 0.5).",
+            "type": "number"
+          },
+          "relationship_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter to specific edge types (e.g. [\"supports\", \"contradicts\"])."
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "name": "find_related",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "x-fastmcp-wrap-result": true
+      },
+      "title": "Find Related"
+    },
+    "get_cache_stats": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Get embedding cache statistics.\n\nReturns current size, max size, hit/miss counts, eviction count, and hit rate.\nUseful for monitoring cache effectiveness.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_cache_stats",
+      "outputSchema": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "type": "object"
+      },
+      "title": "Get Cache Stats"
+    },
+    "get_config": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Get the current runtime configuration (read-only).\n\nReturns database backend, embedding provider, dimensions, model, search\nsettings, and server transport. Sensitive values (API keys, database\npasswords) are masked. Useful for AI assistants that need to discover\nhow Ogham is configured without searching the filesystem.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_config",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Get Config"
+    },
+    "get_stats": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Get summary statistics for the active memory profile.\n\nReturns total count, source breakdown, and top tags.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_stats",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Get Stats"
+    },
+    "health_check": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Check connectivity to Supabase and the embedding provider.\n\nReturns status of each dependency and the active config.\nUse this to diagnose connection issues.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "health_check",
+      "outputSchema": {
+        "additionalProperties": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "type": "object"
+      },
+      "title": "Health Check"
+    },
+    "hybrid_search": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Search memories in the active profile by meaning and keywords (hybrid search).\n\nCombines semantic similarity (embeddings) with keyword matching (full-text search)\nusing Reciprocal Rank Fusion. Finds both conceptually similar memories and exact\nkeyword matches.\n\nReturns ``{\"results\": [...memory rows...], \"wiki_preamble\": [...wiki summaries...],\n\"gap_note\": <dict|str|None>}``.\nThe split (new in v0.12.1) keeps benchmark scorers and downstream pipelines clean:\nthey see a deterministic list of retrieval hits in ``results``, and a separate\noptional list of compiled topic summaries in ``wiki_preamble``. ``wiki_preamble``\nis always present; it's an empty list when wiki injection is off, the embedding\ncan't be generated, or no summary clears the similarity threshold. ``gap_note``\nis null unless the result set has a material gap (stale, low-confidence, or\ncontradicted); read it before relying on the results. Set ``gap=\"deep\"`` when\nyou are about to act on the results to also surface contradictions with\nmemories that did not rank, and ``gap=\"prose\"`` for a short written heads-up.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "extract_facts": {
+            "default": false,
+            "description": "When True, runs an LLM over retrieved memories to extract\n      query-relevant facts. Returns focused facts instead of raw\n      memories. Requires OGHAM_EXTRACT_PROVIDER and API key.\n      Default: False (returns verbatim memories). Bypasses wiki\n      injection entirely so the extractor sees raw memories only.",
+            "type": "boolean"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "auto",
+            "description": "Gap-analysis level. \"auto\" (default) computes in-result signals and\n      attaches a dict when material; \"deep\" also runs an out-of-result\n      contradiction lookup; \"prose\" narrates the gap with an LLM;\n      \"off\" disables gap analysis entirely. Always None under\n      OGHAM_BENCH_MODE."
+          },
+          "graph_depth": {
+            "default": 0,
+            "description": "Follow relationship edges N hops deep (0 = no graph, default).",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Maximum number of results to return.",
+            "type": "integer"
+          },
+          "profiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Search across multiple profiles (e.g. [\"personal\", \"shared\"]).\n      When set, overrides the active profile for this search."
+          },
+          "query": {
+            "description": "Natural language search query. Also used for keyword matching.",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter results to memories from this source."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter results to memories with any of these tags."
+          },
+          "wiki_preamble_level": {
+            "default": "short",
+            "description": "Resolution form for wiki preamble injection (v0.13\n      progressive recall). 'short' (default, ~150-300 tokens per\n      summary), 'one_line' (~30-50 tokens), or 'body' (~1000-2000\n      tokens, the v0.12 default). Use 'body' for benchmark parity\n      with v0.12 runs; 'short' is the typical-cost default.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "hybrid_search",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Hybrid Search"
+    },
+    "import_beads": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Import Beads issues + comments into Ogham, deduped by beads_key.\n\nReads a local Beads project via the `bd` CLI (no network, no token). Requires\n``BEADS_DIR`` (the project directory) and `bd` on PATH.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "default": "beads",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "import_beads",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Import Beads"
+    },
+    "import_claude_code_memories_tool": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Import a Claude Code local-memory directory into the active profile.\n\nParses YAML-frontmatter markdown files under ``directory`` (typically\n``~/.claude/projects/<encoded-cwd>/memory/``) and imports each body as\na memory tagged ``source:claude-code-memory``. ``MEMORY.md`` is treated\nas the index and skipped.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dedup_threshold": {
+            "default": 0.8,
+            "description": "Skip memories with similarity above this (0 to disable).",
+            "type": "number"
+          },
+          "directory": {
+            "description": "Path to a Claude Code memory directory.",
+            "type": "string"
+          },
+          "project_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Override the inferred project tag. The encoded-cwd\nheuristic is lossy on hyphenated repo names (e.g.\n``openbrain-sharedmemory`` decodes to ``sharedmemory``);\npass ``project_tag=\"ogham\"`` to keep tags consistent."
+          }
+        },
+        "required": [
+          "directory"
+        ],
+        "type": "object"
+      },
+      "name": "import_claude_code_memories_tool",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Import Claude Code Memories Tool"
+    },
+    "import_github": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Import GitHub issues + comments into Ogham, deduped by github_key.\n\nFetches issues updated in the last ``since_days`` days from ``GITHUB_REPOS``.\nRequires ``GITHUB_TOKEN``. Outbound REST -- no webhook, no exposed endpoint.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "since_days": {
+            "default": 30,
+            "type": "integer"
+          },
+          "source": {
+            "default": "github",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "import_github",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Import Github"
+    },
+    "import_linear": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Import Linear issues as Ogham memories, deduped by tracker_external_id.\n\nRead-only import -- ticket writes belong to the coding agent, not the\nmemory layer. Use ``linearis``, the Linear MCP, or Linear's own UI to\nmove state; Ogham stays the memory layer.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target profile. Defaults to the active profile."
+          },
+          "since_days": {
+            "default": 30,
+            "description": "Days lookback on the issue's updatedAt (default 30).",
+            "type": "integer"
+          },
+          "team_key": {
+            "description": "Linear team key, e.g. \"TBU\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_key"
+        ],
+        "type": "object"
+      },
+      "name": "import_linear",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Import Linear"
+    },
+    "import_memories_tool": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Import memories into the active profile.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "Either a JSON string from a previous export_profile call, OR the\n  filesystem path to an OKF bundle directory returned by\n  export_profile(format='okf'). Shape is auto-detected: if data is\n  a string path to an existing directory, it's treated as an OKF\n  bundle; otherwise as a JSON string.",
+            "type": "string"
+          },
+          "dedup_threshold": {
+            "default": 0.8,
+            "description": "Skip memories with similarity above this (0 to disable).\n             Ignored when data is an OKF bundle path -- OKF imports\n             upsert by UUID (existing) or insert (new UUID) without\n             similarity dedup.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "name": "import_memories_tool",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Import Memories Tool"
+    },
+    "ingest_obsidian": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Ingest an Obsidian vault into Ogham as memories, deduped by content fingerprint.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "When true, report counts without storing.",
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target profile. Defaults to the active profile."
+          },
+          "source": {
+            "default": "obsidian",
+            "description": "Source label stored on each memory (default ``\"obsidian\"``).",
+            "type": "string"
+          },
+          "vault_path": {
+            "description": "Absolute path to the vault root on this machine.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vault_path"
+        ],
+        "type": "object"
+      },
+      "name": "ingest_obsidian",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Ingest Obsidian"
+    },
+    "ingest_slack": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Ingest Slack channel messages into Ogham, deduped by channel_id:ts.\n\nOutbound conversations.history poll -- no webhook, no Socket Mode. Requires\n``SLACK_BOT_TOKEN`` and ``SLACK_CHANNELS`` env vars.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "default": "slack",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "ingest_slack",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Ingest Slack"
+    },
+    "ingest_telegram": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Ingest Telegram messages into Ogham, deduped by telegram_update_id.\n\nOutbound getUpdates poll -- no webhook, no exposed endpoint. Requires the\n``TELEGRAM_BOT_TOKEN`` env var; honors optional ``TELEGRAM_ALLOWED_CHAT_IDS``.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "default": "telegram",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "ingest_telegram",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Ingest Telegram"
+    },
+    "link_unlinked": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Backfill auto-links for memories that don't have any yet.\n\nRun this after batch imports or to populate the relationship graph\nfor existing memories. Call repeatedly until processed returns 0.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_size": {
+            "default": 100,
+            "description": "Number of memories to process per call (default 100).",
+            "type": "integer"
+          },
+          "max_links": {
+            "default": 5,
+            "description": "Maximum links per memory (default 5).",
+            "type": "integer"
+          },
+          "threshold": {
+            "default": 0.85,
+            "description": "Minimum similarity to create a link (default 0.85).",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "link_unlinked",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Link Unlinked"
+    },
+    "lint_wiki": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Health report across the active profile's memory + wiki layer.\n\nKarpathy's \"maintenance\" verb. One structured response covering:\n  * contradictions -- pairs joined by relationship='contradicts'\n  * orphans -- memories with no edges (5-min-old grace window\n    excludes still-auto-linking rows)\n  * stale_lifecycle -- memories stuck in stage='stable' past\n    `stable_days` (default 90)\n  * stale_summaries -- topic_summaries in status='stale'\n  * summary_drift -- fresh summaries whose stored source_hash no\n    longer matches their current tagged-memory set (catches the\n    case where a recompute hook missed an event)",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_drift": {
+            "default": true,
+            "description": "Set False on huge profiles where the per-topic\nre-hash loop would be slow.",
+            "type": "boolean"
+          },
+          "sample_size": {
+            "default": 10,
+            "description": "Per-category preview rows. Counts are unbounded.",
+            "type": "integer"
+          },
+          "stable_days": {
+            "default": 90,
+            "description": "Lifecycle \"stuck in stable\" threshold in days.",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "lint_wiki",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Lint Wiki"
+    },
+    "list_profiles": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "List all memory profiles and how many memories each has.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_profiles",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "x-fastmcp-wrap-result": true
+      },
+      "title": "List Profiles"
+    },
+    "list_recent": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "List recent memories in the active profile.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 10,
+            "description": "Maximum number of memories to return.",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter to memories from this source."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter to memories with any of these tags."
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_recent",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "x-fastmcp-wrap-result": true
+      },
+      "title": "List Recent"
+    },
+    "query_join": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Walk the entity graph along ``predicate_path`` from ``start_entity``.\n\nStrict predicate-path traversal: no fuzzy match, no semantic ranking.\nThe path either resolves or returns the empty-result shape. ``predicate``\nvalues in ``predicate_path`` must be in the v1 vocabulary (see\nentity_edge_predicates seed / ``ogham.entity_graph.V1_PREDICATES``).\nReads only current edges (``valid_to IS NULL``).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "default": "outgoing",
+            "type": "string"
+          },
+          "hop_limit": {
+            "description": "Maximum number of hops to traverse. Required -- callers\nmust declare intent (per TBU-109); no default is provided.",
+            "type": "integer"
+          },
+          "predicate_path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target profile. Defaults to the active profile."
+          },
+          "start_entity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_entity",
+          "predicate_path",
+          "hop_limit"
+        ],
+        "type": "object"
+      },
+      "name": "query_join",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Query Join"
+    },
+    "query_topic_summary": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Fetch the cached topic summary without triggering recompute.\n\nCheap read-only path -- returns whatever is in `topic_summaries`\nfor (active_profile, topic) right now. Use `compile_wiki` if you\nwant to ensure the summary reflects the latest sources.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "default": "body",
+            "description": "Resolution level (v0.13 progressive recall):\n- 'body' (default, ~1000-2000 tokens): full markdown body.\n  Preserves v0.12 behaviour for callers that don't pass\n  the parameter.\n- 'short' (~150-300 tokens): one-paragraph TLDR. The cheap\n  context-preamble form.\n- 'one_line' (~30-50 tokens): single-sentence glanceable form.\nIf the requested level is NULL on the row (pre-033 rows or\nones that failed three-form generation), the response falls\nback to body and reports `requested_level` + `fallback_reason`.",
+            "enum": [
+              "body",
+              "short",
+              "one_line"
+            ],
+            "type": "string"
+          },
+          "topic": {
+            "description": "Tag string for the topic.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "type": "object"
+      },
+      "name": "query_topic_summary",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Query Topic Summary"
+    },
+    "re_embed_all": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Re-generate embeddings for all memories in the active profile.\n\nRun this after switching embedding providers or models (e.g. Ollama to OpenAI,\nor mxbai-embed-large to bge-m3). Vectors from different models are incompatible,\nso all existing embeddings need to be regenerated to keep search working.\n\nReports progress via MCP progress notifications.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "re_embed_all",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Re Embed All"
+    },
+    "reinforce_memory": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Reinforce a memory's confidence -- mark it as verified or confirmed.\n\nIncreases the memory's confidence score, making it rank higher in future searches.\nCall this when a memory has been validated as accurate.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "memory_id": {
+            "description": "The UUID of the memory to reinforce.",
+            "type": "string"
+          },
+          "strength": {
+            "default": 0.85,
+            "description": "How strongly to reinforce (0.5-1.0, default 0.85). Higher = stronger boost.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "name": "reinforce_memory",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Reinforce Memory"
+    },
+    "set_profile_ttl": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Set a time-to-live (TTL) for memories in a profile. New memories stored in this\nprofile will automatically expire after ttl_days. Existing memories are unaffected.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "description": "The profile to configure (e.g. \"work\", \"personal\").",
+            "type": "string"
+          },
+          "ttl_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Number of days before memories expire. Pass None to remove TTL."
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "name": "set_profile_ttl",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Set Profile Ttl"
+    },
+    "show_audit_log": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": "<mcp-app>"
+      },
+      "description": "Interactive audit log table with sorting and search.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "show_audit_log",
+      "title": "Show Audit Log"
+    },
+    "show_decay_chart": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": "<mcp-app>"
+      },
+      "description": "Line chart showing memory importance trends over the last 30 days.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "show_decay_chart",
+      "title": "Show Decay Chart"
+    },
+    "show_profile_health": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        },
+        "ui": "<mcp-app>"
+      },
+      "description": "Visual dashboard showing profile health: memory count, graph\nconnectivity, decay status, tagging coverage.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "show_profile_health",
+      "title": "Show Profile Health"
+    },
+    "store_decision": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Store an architectural decision with rationale. Creates a memory with\ntype:decision tag and structured metadata, auto-linked to similar context.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "alternatives": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What was considered and rejected."
+          },
+          "decision": {
+            "description": "What was decided.",
+            "type": "string"
+          },
+          "rationale": {
+            "description": "Why \u2014 the reasoning behind the decision.",
+            "type": "string"
+          },
+          "reasoning_trace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The full chain of thought that led to this decision."
+          },
+          "related_memories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "UUIDs of memories this decision relates to (creates supports edges)."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Where this decision was made."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional tags (type:decision is always added)."
+          }
+        },
+        "required": [
+          "decision",
+          "rationale"
+        ],
+        "type": "object"
+      },
+      "name": "store_decision",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Store Decision"
+    },
+    "store_event": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Store an event with structured temporal + participant metadata.\n\nFormats the event as memory content with `type:event` tag, plus structured\nmetadata so temporal queries can match by `when`, social queries by\n`participants`, and location queries by `location`.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "description": "What happened.",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional place name."
+          },
+          "participants": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional list of people or entities involved."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Where this event was recorded."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional tags; type:event is always added."
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional time expression (\"2026-04-15 14:00\", \"yesterday at 3pm\",\n  \"last Tuesday\"). Stored verbatim; the extraction layer will\n  parse and tag dates."
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "type": "object"
+      },
+      "name": "store_event",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Store Event"
+    },
+    "store_fact": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Store a factual statement with confidence and optional citation.\n\nFormats the fact as a memory with `type:fact` tag. Confidence lets callers\ndownweight uncertain facts at retrieval time; source_citation preserves\nprovenance (paper, URL, conversation reference) in metadata.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "default": 1.0,
+            "description": "Confidence score 0.0-1.0 (default 1.0).",
+            "type": "number"
+          },
+          "fact": {
+            "description": "The factual statement.",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Where this fact was recorded (the MCP client / tool)."
+          },
+          "source_citation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional citation string (paper, URL, who-said-it)."
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional subject/entity the fact is about."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional tags; type:fact is always added."
+          }
+        },
+        "required": [
+          "fact"
+        ],
+        "type": "object"
+      },
+      "name": "store_fact",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Store Fact"
+    },
+    "store_memory": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Store a memory in the active profile with automatic embedding generation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_link": {
+            "default": true,
+            "description": "Automatically link to similar existing memories (default True).",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "The text content to remember.",
+            "type": "string"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional structured data to store alongside the memory."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Where this came from (e.g. \"claude-desktop\", \"cursor\", \"claude-code\")."
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "IDs of memories in this profile that this one replaces. They\nstay stored but rank below it. An unknown ID rejects the whole store."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Categorization tags for filtering (e.g. [\"project:foo\", \"type:decision\"])."
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "type": "object"
+      },
+      "name": "store_memory",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Store Memory"
+    },
+    "store_preference": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Store a user preference with structured metadata.\n\nFormats the preference as prose memory content with `type:preference` tag\nso later queries like \"what does the user prefer for X?\" surface it cleanly.\nStrength lets callers distinguish \"always\" from \"usually from \"sometimes\".",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "alternatives": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional list of alternatives that were rejected."
+          },
+          "preference": {
+            "description": "What is preferred (e.g. \"dark mode\", \"PostgreSQL over MySQL\").",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Where this preference was stated."
+          },
+          "strength": {
+            "default": "normal",
+            "description": "Preference strength -- \"strong\", \"normal\" (default), or \"weak\".",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional subject/context the preference applies to."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional tags; type:preference is always added."
+          }
+        },
+        "required": [
+          "preference"
+        ],
+        "type": "object"
+      },
+      "name": "store_preference",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Store Preference"
+    },
+    "store_triple": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Store a typed (subject, predicate, object) triple in the entity graph.\n\nWrite-time supersession: any current edge with the same (subject,\npredicate, object, profile) has its valid_to set to now(); the new\nedge becomes current. ``predicate`` must be in the v1 vocabulary (see\nentity_edge_predicates seed / ``ogham.entity_graph.V1_PREDICATES``).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "derived_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional lineage array recording the evidence this\nedge was derived from -- other edges and/or source memories.\nEach element: {\"source_edge_id\": int, \"source_memory_id\": str,\n\"reasoning\": str}, at least one of the two ids required. See\n``trace_provenance`` / ``find_derivatives``."
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "object_": {
+            "type": "string"
+          },
+          "predicate": {
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target profile. Defaults to the active profile."
+          },
+          "source_memory_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "predicate",
+          "object_"
+        ],
+        "type": "object"
+      },
+      "name": "store_triple",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Store Triple"
+    },
+    "suggest_connections": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Suggest memories that share entities but have no explicit relationship.\n\nSurfaces \"hidden\" connections through the entity graph -- memories that\nmention the same people, projects, or concepts but were never explicitly\nlinked. Useful for discovering cross-session context an agent might miss.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 10,
+            "description": "Maximum suggestions (default 10).",
+            "type": "integer"
+          },
+          "memory_id": {
+            "description": "The UUID of the starting memory.",
+            "type": "string"
+          },
+          "min_shared_entities": {
+            "default": 2,
+            "description": "Minimum entities in common (default 2).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "name": "suggest_connections",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "x-fastmcp-wrap-result": true
+      },
+      "title": "Suggest Connections"
+    },
+    "switch_profile": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Switch to a different memory profile. Like Severance -- each profile is\na separate memory partition. Memories from other profiles are invisible.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "description": "The profile to switch to (e.g. \"work\", \"personal\", \"default\").",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "name": "switch_profile",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Switch Profile"
+    },
+    "trace_provenance": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Walk an edge's derivation lineage back to root evidence (memories).\n\nReturns {nodes, links, root_memories}. Reads superseded edges too --\nprovenance is historical. profile defaults to the active profile.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "edge_id": {
+            "type": "integer"
+          },
+          "max_depth": {
+            "default": 10,
+            "type": "integer"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "edge_id"
+        ],
+        "type": "object"
+      },
+      "name": "trace_provenance",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Trace Provenance"
+    },
+    "update_memory": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Update an existing memory. Re-embeds if content changes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "New content (triggers re-embedding)."
+          },
+          "memory_id": {
+            "description": "The UUID of the memory to update.",
+            "type": "string"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "New metadata (replaces existing metadata)."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "New tags (replaces existing tags)."
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "type": "object"
+      },
+      "name": "update_memory",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Update Memory"
+    },
+    "walk_knowledge": {
+      "_meta": {
+        "fastmcp": {
+          "tags": []
+        }
+      },
+      "description": "Walk the memory-relationships graph from a known memory.\n\nPure-code traversal -- no LLM, no embedding, no new schema. Lets an\nagent follow `memory_relationships` edges like wiki-links to assemble\nmulti-hop context cheaply.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "default": 1,
+            "description": "Hops to follow (0-5). Default 1 = direct neighbours only.",
+            "type": "integer"
+          },
+          "direction": {
+            "default": "both",
+            "description": "'outgoing' (this->other), 'incoming' (other->this),\nor 'both' (default; bidirectional, like get_related_memories).",
+            "type": "string"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Max nodes returned across all depths.",
+            "type": "integer"
+          },
+          "min_strength": {
+            "default": 0.0,
+            "description": "Drop edges below this strength (0.0-1.0).",
+            "type": "number"
+          },
+          "relationship_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional filter (e.g. ['similar_to', 'contradicts'])."
+          },
+          "start_id": {
+            "description": "UUID of the memory to walk from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_id"
+        ],
+        "type": "object"
+      },
+      "name": "walk_knowledge",
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Walk Knowledge"
+    }
+  }
+}

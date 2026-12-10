@@ -1,6 +1,6 @@
 """Shared memory service pipeline.
 
-Used by both the MCP tool layer (tools/memory.py) and the gateway REST API.
+Used by every store path: the MCP tools, the CLI, hooks and the ingest adapters.
 Handles: content validation, date extraction, entity extraction,
 importance scoring, embedding generation, surprise scoring,
 storage, auto-linking, and optional read-time fact extraction.
@@ -10,6 +10,7 @@ import hashlib
 import logging
 import os
 import re
+import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
@@ -25,6 +26,7 @@ from ogham.database import (
     record_access,
     spread_entity_activation,
 )
+from ogham.database import get_memory_by_id as db_get_memory_by_id
 from ogham.database import get_profile_ttl as db_get_profile_ttl
 from ogham.database import store_memory as db_store
 from ogham.embeddings import EmbeddingUsage, generate_embedding
@@ -205,8 +207,15 @@ def store_memory_enriched(
     metadata: dict[str, Any] | None = None,
     auto_link: bool = True,
     embedding: list[float] | None = None,
+    supersedes: list[str] | None = None,
 ) -> dict[str, Any]:
     """Full store pipeline: validation, extraction, embedding, scoring, store, link.
+
+    ``supersedes`` names memories in the same profile that this one replaces
+    (TBU-305). Each gets a ``contradicts`` edge new -> old with
+    ``created_by='caller'``, which retrieval already demotes. An id that is
+    malformed, missing or in another profile raises ValueError before
+    anything is embedded or written.
 
     Returns the stored memory dict with id, created_at, links_created, etc.
     """
@@ -220,7 +229,12 @@ def store_memory_enriched(
 
     _require_content(content)
 
-    # Mask secrets before storing (protects all paths: hooks, MCP tools, gateway, CLI)
+    # Validate before any embedding spend or write, so a bad id leaves no
+    # half-applied state: a stored memory whose supersede link is missing
+    # would let the old memory keep ranking as current.
+    supersede_ids = _resolve_supersedes(supersedes, profile)
+
+    # Mask secrets before storing (protects all paths: hooks, MCP tools, CLI)
     from ogham.hooks import _mask_secrets
 
     content = _mask_secrets(content)
@@ -414,6 +428,10 @@ def store_memory_enriched(
             # long new memory against a clean preview recorded a false
             # contradicts edge, and since v0.20 that edge hides the target
             # from recall. Both sides now read the same population.
+            if str(conflict["id"]).lower() in supersede_ids:
+                # The caller already declared this pair; one edge per pair,
+                # and the declaration outranks the heuristic.
+                continue
             existing_text = (
                 conflict_full_content.get(str(conflict["id"]))
                 or conflict.get("content_preview")
@@ -445,6 +463,9 @@ def store_memory_enriched(
                     )
                 except Exception as exc:
                     logger.debug("Contradicts edge skipped: %s", exc)
+
+    if supersede_ids:
+        _write_supersede_edges(response, str(result["id"]), supersede_ids, profile, source)
 
     if contradictions:
         response["contradicts"] = contradictions
@@ -478,6 +499,78 @@ def store_memory_enriched(
     )
 
     return response
+
+
+def _resolve_supersedes(ids: list[str] | None, profile: str) -> list[str]:
+    """Normalise and check the ids a new memory supersedes (TBU-305).
+
+    Returns lower-cased, de-duplicated UUID strings in the caller's order.
+    Raises ValueError naming every bad id, so one call reports them all.
+    """
+    if not ids:
+        return []
+    resolved: list[str] = []
+    malformed: list[str] = []
+    for raw in ids:
+        try:
+            norm = str(uuid.UUID(str(raw).strip()))
+        except ValueError:
+            malformed.append(str(raw))
+            continue
+        if norm not in resolved:
+            resolved.append(norm)
+    if malformed:
+        raise ValueError(f"supersedes: not a memory id: {', '.join(malformed)}")
+    missing = [i for i in resolved if db_get_memory_by_id(i, profile) is None]
+    if missing:
+        raise ValueError(
+            f"supersedes: no memory in profile '{profile}' with id: {', '.join(missing)}"
+        )
+    return resolved
+
+
+def _write_supersede_edges(
+    response: dict[str, Any],
+    new_id: str,
+    targets: list[str],
+    profile: str,
+    source: str | None,
+) -> None:
+    """Write caller-declared contradicts edges and record the outcome.
+
+    The memory is already stored, so a failed edge is reported in
+    ``supersede_failed`` rather than raised: an exception here invites a
+    retry that would store the memory twice.
+    """
+    written: list[str] = []
+    failed: list[dict[str, str]] = []
+    for target in targets:
+        try:
+            create_relationship(
+                source_id=new_id,
+                target_id=target,
+                relationship="contradicts",
+                strength=1.0,
+                created_by="caller",
+                metadata={"reason": "explicit_supersede"},
+            )
+            written.append(target)
+        except Exception as exc:
+            logger.warning("supersede edge %s -> %s failed: %s", new_id, target, exc)
+            failed.append({"id": target, "error": str(exc)})
+    response["supersedes"] = written
+    if failed:
+        response["supersede_failed"] = failed
+    if written:
+        emit_audit_event(
+            profile=profile,
+            operation="supersede_declared",
+            resource_id=new_id,
+            source=source,
+            result_ids=written,
+            result_count=len(written),
+            metadata={"superseded_ids": written},
+        )
 
 
 def _read_time_extract(query: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:

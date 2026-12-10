@@ -64,8 +64,8 @@ def _validate_schema_fingerprint(backend: Any, settings: Any) -> None:
     discriminator used by ``health.py``/``health_dimensions.py``). The
     Supabase/PostgREST backend only exposes named RPC functions -- there is
     no ``pg_attribute`` introspection RPC in the shipped schema, and adding
-    one is out of scope for TBU-159 -- so that path (and the HTTP-proxying
-    ``GatewayBackend``) logs a warning and returns instead of raising.
+    one is out of scope for TBU-159 -- so that path logs a warning and
+    returns instead of raising.
     """
     if not hasattr(backend, "_execute"):
         logger.warning(
@@ -119,16 +119,10 @@ def get_backend() -> DatabaseBackend:
         from ogham.config import settings
 
         backend_name = getattr(settings, "database_backend", "supabase")
-        if backend_name == "gateway":
-            from ogham.backends.gateway import GatewayBackend
-
-            new_backend: DatabaseBackend = GatewayBackend(
-                settings.gateway_url, settings.gateway_api_key
-            )
-        elif backend_name == "postgres":
+        if backend_name == "postgres":
             from ogham.backends.postgres import PostgresBackend
 
-            new_backend = PostgresBackend()
+            new_backend: DatabaseBackend = PostgresBackend()
         else:
             from ogham.backends.supabase import SupabaseBackend
 
@@ -174,10 +168,6 @@ def get_entity_graph_and_vocab() -> tuple[EntityGraph, frozenset[str]]:
     Vocab is the hard-coded ``ogham.entity_graph.V1_PREDICATES`` constant
     (see that module's docstring for why) rather than a query against
     ``entity_edge_predicates`` -- no DB round-trip at server start.
-
-    Raises:
-        RuntimeError: if the configured backend is ``gateway`` -- no
-            GatewayEntityGraph exists yet (tracked as a follow-up).
     """
     global _entity_graph
     if _entity_graph is None:
@@ -190,12 +180,6 @@ def get_entity_graph_and_vocab() -> tuple[EntityGraph, frozenset[str]]:
 
             pool = cast(Any, backend)._get_pool()
             _entity_graph = PostgresEntityGraph(pool, V1_PREDICATES)
-        elif backend_name == "gateway":
-            raise RuntimeError(
-                "entity graph tools are not supported on the gateway backend yet -- "
-                "switch DATABASE_BACKEND to 'postgres' or 'supabase' to use "
-                "store_triple / query_join."
-            )
         else:
             from ogham.supabase.entity_graph import SupabaseEntityGraph
 
@@ -244,7 +228,7 @@ def find_by_metadata_kv(key: str, value: str, profile: str) -> dict[str, Any] | 
     on ``metadata.tracker_external_id`` before re-storing an issue.
 
     # build-less: linear scan over get_all_memories_full() -- every backend
-    # (postgres, supabase, gateway) already implements that method, so this
+    # (postgres, supabase) already implements that method, so this
     # needs zero backend-protocol or schema changes. Fine for tracker-import
     # dedupe (tens-hundreds of issues per run). Upgrade trigger: if a profile
     # grows large enough (~thousands of memories) that per-issue full scans
@@ -449,7 +433,7 @@ def get_memory_entities(profile: str) -> dict[str, list[int]]:
 
     Feeds the MENTIONS bridge on OKF export. Returns {} rather than raising
     when the entities layer is unavailable -- a pre-036 install has no
-    ``memory_entities`` table, and the GatewayBackend has no endpoint for it.
+    ``memory_entities`` table.
     MENTIONS is additive, so a bundle without it is still a valid bundle;
     failing a whole export over a missing join table would be the wrong trade.
     Same defensive shape as the ``link_memory_entities`` guard on the write

@@ -144,15 +144,15 @@ def test_backfill_no_profile_walks_every_row():
 def test_backfill_unknown_backend_raises():
     """Backends other than postgres/supabase aren't implemented."""
 
-    class _GatewayBackend:
+    class _UnknownBackend:
         pass
 
     from ogham import entity_backfill
 
-    with patch.object(entity_backfill, "get_backend", return_value=_GatewayBackend()):
+    with patch.object(entity_backfill, "get_backend", return_value=_UnknownBackend()):
         try:
             entity_backfill.backfill_entities(profile="work")
         except NotImplementedError as exc:
-            assert "_GatewayBackend" in str(exc)
+            assert "_UnknownBackend" in str(exc)
         else:
             raise AssertionError("expected NotImplementedError")

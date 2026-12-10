@@ -489,7 +489,7 @@ def compute_concurrency() -> DimensionResult:
     backend = get_backend()
     pool = getattr(backend, "_pool", None)
     if pool is None or not hasattr(pool, "get_stats"):
-        # SupabaseBackend / GatewayBackend have no psycopg pool.
+        # SupabaseBackend has no psycopg pool.
         return DimensionResult(
             name="Concurrency",
             score=10.0,

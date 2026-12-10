@@ -356,9 +356,8 @@ class DatabaseBackend(Protocol):
     #
     # Divergence is intentional and worth recording: PostgresBackend
     # implements both; SupabaseBackend returns [] for the in-result case
-    # because PostgREST cannot express the both-endpoints-inside filter;
-    # GatewayBackend returns [] for both, not offered in v1. Each
-    # degrades rather than failing the search.
+    # because PostgREST cannot express the both-endpoints-inside filter,
+    # and degrades rather than failing the search.
 
     def in_result_contradictions(
         self, profile: str, memory_ids: list[str]

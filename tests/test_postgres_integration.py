@@ -283,3 +283,66 @@ def test_profile_stats_health_counters():
     assert stats["tagging"]["distinct_tag_count"] == 2
     assert stats["decay"]["eligible_count"] == 1
     assert stats["decay"]["floor_count"] == 1
+
+
+def _updated_at(backend: PostgresBackend, memory_id: str):
+    return backend._execute(
+        "SELECT updated_at FROM memories WHERE id = %(id)s", {"id": memory_id}, fetch="scalar"
+    )
+
+
+def _backdate(backend: PostgresBackend, memory_id: str) -> None:
+    # updated_at is not an edit column, so the trigger leaves this value alone.
+    backend._execute(
+        "UPDATE memories SET updated_at = now() - interval '1 day' WHERE id = %(id)s",
+        {"id": memory_id},
+        fetch="none",
+    )
+
+
+def test_reads_and_feedback_do_not_move_updated_at():
+    """TBU-321: record_access, decay-style and confidence writes are not edits."""
+    from ogham.database import get_backend
+
+    backend = cast(PostgresBackend, get_backend())
+    mem = backend.store_memory(
+        content="updated_at moves on edit only", embedding=_fake_embedding(), profile=TEST_PROFILE
+    )
+    _backdate(backend, mem["id"])
+    before = _updated_at(backend, mem["id"])
+    assert before < datetime.now(timezone.utc) - timedelta(hours=23)
+
+    backend.record_access([mem["id"]])
+    backend.update_confidence(mem["id"], 0.8, TEST_PROFILE)
+    backend._execute(
+        "UPDATE memories SET importance = 0.3 WHERE id = %(id)s", {"id": mem["id"]}, fetch="none"
+    )
+
+    assert _updated_at(backend, mem["id"]) == before
+    access_count = backend._execute(
+        "SELECT access_count FROM memories WHERE id = %(id)s", {"id": mem["id"]}, fetch="scalar"
+    )
+    assert access_count == 1
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"content": "edited content"},
+        {"tags": ["edited"]},
+        {"metadata": {"edited": True}},
+        {"source": "edited-source"},
+    ],
+)
+def test_edits_move_updated_at(updates):
+    """TBU-321: a caller edit still stamps updated_at, via the trigger."""
+    from ogham.database import get_backend
+
+    backend = cast(PostgresBackend, get_backend())
+    mem = backend.store_memory(content="edit me", embedding=_fake_embedding(), profile=TEST_PROFILE)
+    _backdate(backend, mem["id"])
+    before = _updated_at(backend, mem["id"])
+
+    backend.update_memory(mem["id"], updates, TEST_PROFILE)
+
+    assert _updated_at(backend, mem["id"]) > before

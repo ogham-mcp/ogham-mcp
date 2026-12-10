@@ -24,7 +24,6 @@ from uuid import UUID
 import pytest
 
 from ogham import database as db
-from ogham.backends.gateway import GatewayBackend
 from ogham.backends.postgres import PostgresBackend
 from ogham.backends.protocol import DatabaseBackend
 from ogham.backends.supabase import SupabaseBackend
@@ -47,7 +46,7 @@ def test_protocol_declares_get_memory_entities():
     assert hasattr(DatabaseBackend, "get_memory_entities")
 
 
-@pytest.mark.parametrize("backend", [PostgresBackend, SupabaseBackend, GatewayBackend])
+@pytest.mark.parametrize("backend", [PostgresBackend, SupabaseBackend])
 def test_every_backend_implements_it(backend):
     """DatabaseBackend is runtime_checkable, so widening it un-conforms any
     implementer that does not follow."""
@@ -163,17 +162,6 @@ def test_sb_orders_by_memory_then_entity(monkeypatch):
     backend.get_memory_entities("work")
     assert ("order", "memory_id") in client.log
     assert ("order", "entity_id") in client.log
-
-
-# ── gateway backend ───────────────────────────────────────────────────────
-
-
-def test_gateway_refuses_rather_than_pretending_the_profile_is_empty():
-    """Same shape as every other graph op on the gateway: an empty dict here is
-    indistinguishable from a profile with no entity links. The facade is what
-    turns the refusal into a degraded-but-valid export."""
-    with pytest.raises(NotImplementedError, match="get_memory_entities"):
-        GatewayBackend(url="https://example.invalid", api_key="k").get_memory_entities("work")
 
 
 # ── database facade ───────────────────────────────────────────────────────

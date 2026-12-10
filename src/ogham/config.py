@@ -182,13 +182,18 @@ class Settings(BaseSettings):
         default=False, validation_alias="OGHAM_HOOKS_CAPTURE_FILE_EDITS"
     )
 
-    gateway_url: str = Field(default="", validation_alias="OGHAM_GATEWAY_URL")
-    gateway_api_key: str = Field(default="", validation_alias="OGHAM_API_KEY")
-
     @field_validator("database_backend")
     @classmethod
     def check_database_backend(cls, v: str) -> str:
-        allowed = {"supabase", "postgres", "gateway"}
+        if v == "gateway":
+            # TBU-315: the client for the managed gateway was removed in
+            # v0.22. Name the reason rather than the bare allowed set.
+            raise ValueError(
+                "database_backend 'gateway' was removed in v0.22: the managed "
+                "gateway is no longer running. Use 'postgres' or 'supabase' "
+                "with your own database."
+            )
+        allowed = {"supabase", "postgres"}
         if v not in allowed:
             raise ValueError(f"database_backend must be one of {allowed}, got {v!r}")
         return v

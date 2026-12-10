@@ -267,10 +267,15 @@ begin
 end;
 $$;
 
+-- Fires on an edit only, never on record_access / decay / feedback (TBU-321,
+-- migration 052). Keep this column list in sync with that migration.
 drop trigger if exists memories_updated_at on memories;
 create trigger memories_updated_at
     before update on memories
     for each row
+    when ((old.content, old.metadata, old.tags, old.source, old.profile, old.expires_at)
+          is distinct from
+          (new.content, new.metadata, new.tags, new.source, new.profile, new.expires_at))
     execute function update_updated_at();
 
 drop trigger if exists profile_settings_updated_at on profile_settings;

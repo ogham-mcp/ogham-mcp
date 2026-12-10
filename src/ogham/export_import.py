@@ -49,8 +49,8 @@ def _fetch_graph(
     """Read the whole entity graph for ``profile``, for the OKF bundle writer.
 
     Fails OPEN, matching ``_demote_superseded`` in service.py: an install that
-    never ran the entity migrations (pre-036), or a backend with no entity-graph
-    implementation at all (gateway), must still get a valid memories-only
+    never ran the entity migrations (pre-036), or a backend whose entity-graph
+    reads fail, must still get a valid memories-only
     bundle. The graph layer is additive to the bundle -- refusing to export
     anything because a join table is missing would be the wrong trade.
 
@@ -288,7 +288,7 @@ def _upsert_memory(memory: dict[str, Any]) -> None:
     """Insert or update a memory by id. Used by OKF imports for round-trip.
 
     Calls backend.upsert_memory which performs ON CONFLICT (id) DO UPDATE on
-    Postgres/Supabase, or a GET-then-PUT on the gateway backend.
+    Postgres/Supabase.
     NOTE: the caller is responsible for generating and embedding the content
     BEFORE calling this; the memory dict must contain an ``embedding`` key.
     """
