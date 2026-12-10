@@ -1,6 +1,6 @@
 [project]
 name = "ogham-mcp"
-version = "0.22.0"
+version = "0.22.1"
 description = "Shared memory MCP server — persistent, searchable, cross-client"
 # Without `readme` the published METADATA carries a zero-byte description, so
 # the PyPI page shows the one-line summary and no route to the repo or docs.
@@ -91,6 +91,10 @@ all = ["mistralai>=1.0,<2", "voyageai>=0.3", "google-genai>=1.0", "psycopg-pool>
 
 [project.scripts]
 ogham = "ogham.cli:main"
+# `uvx ogham-mcp` runs the executable named after the package. The init
+# wizard's uvx mode, the README and the docs all rely on it; removing this line
+# breaks every such MCP config at startup. tests/test_uvx_entry_point.py.
+ogham-mcp = "ogham.cli:main"
 ogham-serve = "ogham.server:main"
 
 [tool.pytest.ini_options]

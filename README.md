@@ -147,7 +147,8 @@ The MCP specification now defines two standard transports, stdio and Streamable 
 ### Entry points
 
 - **`ogham`** -- the CLI. Use this for `ogham init`, `ogham health`, `ogham search`, and other commands you run yourself. Running `ogham` with no arguments starts the MCP server.
-- **`ogham-serve`** -- starts the MCP server directly. This is what MCP clients should call. When you run `uvx ogham-mcp`, it invokes `ogham-serve`.
+- **`ogham-serve`** -- starts the MCP server directly. This is what MCP clients should call.
+- **`ogham-mcp`** -- the same CLI as `ogham`, named after the package so that `uvx ogham-mcp` works. With no arguments it starts the MCP server.
 
 </details>
 

@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.22.1] - 2026-12-10 -- `uvx ogham-mcp` starts again
+
+### Fixed
+
+- **`uvx ogham-mcp` failed with "An executable named `ogham-mcp` is not
+  provided by package `ogham-mcp`".** The `ogham-mcp` command went missing in
+  v0.8.2, so every MCP config that runs `uvx ogham-mcp` stopped starting: the
+  one `ogham init` writes by default, the `claude mcp add ogham -- uvx
+  ogham-mcp` line in this README, and the hook commands in the docs. It is
+  back and runs the same CLI as `ogham`, which starts the server when given no
+  subcommand. If you worked around it with `uvx --from ogham-mcp ogham`, that
+  keeps working.
+
 ## [0.22.0] - 2026-12-10 -- FastMCP 4 and MCP 2026-07-28, explicit supersede
 
 ### Added
