@@ -46,6 +46,9 @@ def backend():
             {"profile": "work", "count": 3},
             {"profile": "archive", "count": 7},
         ]
+        fake.get_memory_by_id.side_effect = lambda memory_id, profile: next(
+            (dict(m, profile=profile) for m in MEMORIES[profile] if m["id"] == memory_id), None
+        )
         yield fake
 
 
@@ -153,6 +156,33 @@ def test_graph_api_shows_only_the_profiles_named(client, backend):
     backend.get_all_memories_full.assert_called_once_with("work")
     assert client.get("/api/graph", params={"profiles": ""}).json()["nodes"] == []
     assert client.get("/api/graph", params={"profiles": "work,nope"}).status_code == 404
+
+
+def test_graph_memory_api_returns_the_text(client):
+    resp = client.get(f"/api/graph/memory/{A}", params={"profile": "work"})
+
+    assert resp.status_code == 200
+    assert resp.json()["content"].startswith("# Use UUID keys")
+    assert client.get(f"/api/graph/memory/{A}").status_code == 200
+    assert client.get(f"/api/graph/memory/{A}", params={"profile": "home"}).status_code == 404
+    assert client.get(f"/api/graph/memory/{A}", params={"profile": "nope"}).status_code == 404
+
+
+def test_nodes_carry_what_colour_by_and_the_timeline_need(backend):
+    from ogham.dashboard_graph import build_graph
+
+    backend.get_all_memories_full.side_effect = lambda profile: [
+        {
+            "id": A,
+            "content": "x",
+            "created_at": "2026-04-16T10:00:00+00:00",
+            "confidence": 0.7,
+            "importance": 0.4,
+        }
+    ]
+    node = build_graph(["work"])["nodes"][0]
+
+    assert (node["created"], node["confidence"], node["importance"]) == ("2026-04-16", 0.7, 0.4)
 
 
 class _Entity:
@@ -330,11 +360,57 @@ def test_search_cannot_be_fired_by_another_web_page(client, backend, searchable)
     backend.hybrid_search_memories.assert_not_called()
 
 
+def test_summaries_api_lists_the_summaries_that_cite_a_memory(client):
+    rows = [
+        {
+            "topic_key": "old",
+            "content": "a",
+            "status": "stale",
+            "updated_at": "2026-01-01T00:00:00",
+        },
+        {
+            "topic_key": "new",
+            "content": "b",
+            "status": "fresh",
+            "updated_at": "2026-02-01T00:00:00",
+        },
+    ]
+    target = "ogham.topic_summaries.get_affected_summaries_by_memory_id"
+    with patch(target, return_value=rows) as affected:
+        resp = client.get(f"/api/graph/memory/{A}/summaries", params={"profile": "work"})
+        missing = client.get("/api/graph/memory/nope/summaries", params={"profile": "work"})
+
+    assert [(s["topic"], s["status"], s["updated"]) for s in resp.json()] == [
+        ("new", "fresh", "2026-02-01"),
+        ("old", "stale", "2026-01-01"),
+    ]
+    affected.assert_called_once_with(A)
+    assert missing.status_code == 404
+
+
+def test_recent_api_pages_through_the_bound_profile_newest_first(client, backend):
+    backend.get_all_memories_full.side_effect = lambda profile: [
+        {"id": A, "content": "# Oldest", "created_at": "2026-01-01T00:00:00", "source": "cli"},
+        {"id": B, "content": "Middle", "created_at": "2026-02-01T00:00:00", "source": None},
+        {"id": C, "content": "Newest", "created_at": "2026-03-01T00:00:00", "source": "cli"},
+    ]
+
+    first = client.get("/api/graph/recent", params={"limit": 2}).json()
+    rest = client.get("/api/graph/recent", params={"offset": 2, "limit": 2}).json()
+
+    assert first["total"] == 3
+    assert [m["label"] for m in first["memories"]] == ["Newest", "Middle"]
+    assert rest["memories"] == [
+        {"id": A, "label": "Oldest", "created_at": "2026-01-01T00:00:00", "source": "cli"}
+    ]
+
+
 def test_graph_page_is_self_contained(client):
     resp = client.get("/")
 
     assert resp.status_code == 200
     assert "ForceGraph" in resp.text
+    assert "renderMarkdown" in resp.text
     # No CDN: the library ships inside the package.
     assert "<script src=" not in resp.text
     assert 'href="http' not in resp.text
@@ -347,6 +423,7 @@ def test_the_graph_is_the_dashboard_and_the_old_page_moves(client, backend):
     home = client.get("/").text
     assert "Ogham Dashboard" in home
     assert 'id="graph"' in home
+    assert all(f'id="{window}"' in home for window in ("sources", "recent"))
     assert client.get("/overview").status_code == 200
 
 

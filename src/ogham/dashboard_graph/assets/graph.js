@@ -11,12 +11,23 @@
   const PROFILE_COLOURS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef"];
   const OTHER_COLOUR = "#8b949e";
   const ENTITY_COLOUR = "#8b949e";
+  // "Colour by" a number runs one hue from dim to bright; each measure has
+  // its own hue, so the two are never mistaken for one another.
+  const RAMPS = {
+    confidence: { low: [66, 46, 26], high: [246, 208, 112] },
+    importance: { low: [42, 40, 78], high: [176, 164, 255] },
+  };
+  const DAY = 86400000;
+  // The dashboard's own chart colours, kept apart from the profile colours.
+  const SOURCE_COLOURS = ["#c8a84e", "#6b8e6b", "#6e7681", "#b08fd8", "#d9d2c0", "#4f6d7a"];
   // A memory shows its first line inside the dot once the dot is this many
   // pixels across on screen.
   const PREVIEW_PIXELS = 40;
   const LABEL_ZOOM = 1.8;
   const MAX_FIT_ZOOM = 2;
+  const MAX_TAGS = 12;
   const TOP_PROFILES = 3;
+  const TOP_SOURCES = 3;
   // Above this many memories the graph settles and stops instead of drifting.
   const MAX_AMBIENT_NODES = 1500;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -32,11 +43,15 @@
     nodes: new Map(), // id -> node, for the profiles shown
     links: [], // {source, target, type, strength} with ids as ends
     minStrength: 0,
+    local: null, // {root, depth} when only one neighbourhood is shown
     selected: null,
     hovered: null,
     matches: null, // Set of ids matching the search, or null
     neighbours: new Map(), // id -> [{id, type, strength}]
     fitted: false,
+    colourBy: "profile", // or "confidence", "importance"
+    span: null, // {min, max}: first and last day a shown memory was created
+    until: null, // ISO date: memories created later are hidden; null shows all
     entities: new Map(), // id -> entity node, filled while the layer is on
     entityEdges: [], // typed edges between two entities
     view: { nodes: [], links: [] }, // what the graph was last given
@@ -51,8 +66,37 @@
     isEntity(node)
       ? Math.min(2 + Math.sqrt(node.degree) * 0.6, 9)
       : Math.min(2.5 + Math.sqrt(node.degree) * 0.9, 14);
+  const day = (date) => Math.floor(Date.parse(date) / DAY);
+
+  // A memory is hidden while the timeline sits before the day it was made;
+  // an entity is shown while any memory that mentions it is.
+  function visible(node) {
+    if (isEntity(node)) {
+      return node.memories.some((id) => state.nodes.has(id) && visible(state.nodes.get(id)));
+    }
+    return !state.until || !node.created || node.created <= state.until;
+  }
+
+  // Where a memory sits between low (0) and high (1) on the chosen measure,
+  // or null when it has no value for it.
+  function level(node) {
+    const value = node[state.colourBy];
+    return typeof value === "number" ? Math.max(0, Math.min(1, value)) : null;
+  }
+
+  function fill(node) {
+    if (state.colourBy === "profile") return colourOf(node.profile);
+    const at = level(node);
+    if (at === null) return OTHER_COLOUR;
+    const { low, high } = RAMPS[state.colourBy];
+    const mix = low.map((from, i) => Math.round(from + (high[i] - from) * at));
+    return "rgb(" + mix.join(", ") + ")";
+  }
 
   function linkVisible(link) {
+    const from = nodeOf(endId(link.source));
+    const to = nodeOf(endId(link.target));
+    if (!from || !to || !visible(from) || !visible(to)) return false;
     return link.strength === undefined || link.strength >= state.minStrength;
   }
 
@@ -70,6 +114,7 @@
     .linkColor(linkColour)
     .linkWidth((link) => (link.type === "contradicts" ? 1.5 : 0.7))
     .linkVisibility(linkVisible)
+    .nodeVisibility(visible)
     .warmupTicks(80)
     .cooldownTime(6000)
     .onNodeHover(hover)
@@ -183,6 +228,26 @@
     return svg;
   }
 
+  function sourceKey(sources) {
+    const list = Object.assign(document.createElement("ul"), { className: "source-list" });
+    sources.forEach(([name, count], index) => {
+      const item = document.createElement("li");
+      item.title = name;
+      const swatch = Object.assign(document.createElement("span"), { className: "swatch" });
+      swatch.style.background = SOURCE_COLOURS[index] || OTHER_COLOUR;
+      const label = Object.assign(document.createElement("span"), { className: "name", textContent: name });
+      const figure = Object.assign(document.createElement("span"), {
+        className: "count",
+        textContent: number(count),
+      });
+      item.append(swatch, label, figure);
+      list.append(item);
+    });
+    return list;
+  }
+
+  const json = (url) =>
+    fetch(url).then((response) => (response.ok ? response.json() : Promise.reject(response.status)));
   // Search and entities take a JSON body, which no other web page can send here.
   const post = (url, body) =>
     fetch(url, {
@@ -192,14 +257,116 @@
     }).then((response) => (response.ok ? response.json() : Promise.reject(response.status)));
   const text = (tag, className, value) =>
     Object.assign(document.createElement(tag), { className, textContent: value });
+  const failed = (id) => () =>
+    $(id).replaceChildren(text("p", "empty", "Could not be loaded. Reload the page to try again."));
 
+  // The dashboard's own profile: its sources and latest memories.
+  function loadOverview() {
+    const stats = json("/api/stats")
+      .then((stats) => {
+        const sources = Object.entries(stats.sources || {}).sort((a, b) => b[1] - a[1]);
+        $("sources-ring").replaceChildren(
+          donut(sources, (index) => SOURCE_COLOURS[index] || OTHER_COLOUR, "Share of memories by source")
+        );
+        $("sources").replaceChildren(sourceKey(sources.slice(0, TOP_SOURCES)));
+        $("sources-all").replaceChildren(sourceKey(sources));
+        $("sources-more").hidden = sources.length <= TOP_SOURCES;
+        if (!sources.length) $("sources").replaceChildren(text("p", "empty", "No memories yet."));
+      })
+      .catch(failed("sources"));
+
+    const recent = loadRecent();
+
+    const activity = json("/api/audit?limit=50")
+      .then((events) => {
+        $("activity").replaceChildren(
+          ...events.map((event) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            if (event.resource_id) button.dataset.id = event.resource_id;
+            const outcome = event.outcome && event.outcome !== "success" ? " (" + event.outcome + ")" : "";
+            const when = String(event.created_at || "").slice(0, 16).replace("T", " ");
+            const what = event.resource_id ? String(event.resource_id).slice(0, 8) : "";
+            button.append(
+              text("span", "first", String(event.operation || "event") + outcome),
+              text("span", "when", [when, what].filter(Boolean).join(", "))
+            );
+            button.addEventListener("click", () => select(event.resource_id));
+            const item = document.createElement("li");
+            item.append(button);
+            return item;
+          })
+        );
+        if (!events.length) $("activity").replaceChildren(text("li", "empty", "No activity recorded yet."));
+        markRecent();
+      })
+      .catch(failed("activity"));
+    return Promise.all([stats, recent, activity]);
+  }
+
+  // Recent memories arrive a batch at a time: the first on load, the next
+  // each time the window is scrolled to its end.
+  const recentState = { loaded: 0, total: Infinity, busy: false };
+  function loadRecent() {
+    if (recentState.busy || recentState.loaded >= recentState.total) return Promise.resolve();
+    recentState.busy = true;
+    return fetch("/api/graph/recent?offset=" + recentState.loaded + "&limit=50")
+      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+      .then((data) => {
+        recentState.total = data.total;
+        recentState.loaded += data.memories.length;
+        if (!data.memories.length) recentState.total = recentState.loaded;
+        $("recent").append(
+          ...data.memories.map((memory) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.dataset.id = memory.id;
+            button.title = memory.label;
+            const when = String(memory.created_at || "").slice(0, 16).replace("T", " ");
+            button.append(
+              text("span", "first", memory.label),
+              text("span", "when", [when, memory.source].filter(Boolean).join(", "))
+            );
+            button.addEventListener("click", () => select(memory.id));
+            const item = document.createElement("li");
+            item.append(button);
+            return item;
+          })
+        );
+        if (!recentState.total) $("recent").replaceChildren(text("li", "empty", "No memories yet."));
+        markRecent();
+      })
+      .catch(() => {
+        if (!recentState.loaded) failed("recent")();
+      })
+      .finally(() => {
+        recentState.busy = false;
+      });
+  }
+  $("recent").parentElement.addEventListener("scroll", (event) => {
+    const box = event.currentTarget;
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 80) loadRecent();
+  });
+
+  // A row in Recent memories or Activity opens its memory, which it can do
+  // only while that memory is in the graph.
+  function markRecent() {
+    for (const button of $("side").querySelectorAll("button")) {
+      button.disabled = !state.nodes.has(button.dataset.id);
+    }
+  }
+
+  // The graph gives up the width of the panel while a memory is open.
   function resize() {
-    graph.width(window.innerWidth).height(window.innerHeight);
+    const panel = $("panel");
+    const taken = panel.hidden || window.innerWidth < 900 ? 0 : panel.offsetWidth;
+    graph.width(window.innerWidth - taken).height(window.innerHeight);
   }
 
   function redraw() {
     graph
       .nodeCanvasObject(graph.nodeCanvasObject())
+      .nodeVisibility(graph.nodeVisibility())
       .linkColor(graph.linkColor())
       .linkVisibility(graph.linkVisibility());
   }
@@ -239,7 +406,7 @@
       ctx.strokeStyle = node.id === state.selected ? GOLD : ENTITY_COLOUR;
     } else {
       ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
-      ctx.fillStyle = colourOf(node.profile);
+      ctx.fillStyle = fill(node);
       ctx.fill();
       ctx.lineWidth = (node.id === state.selected ? 2.5 : 1.5) / scale;
       ctx.strokeStyle = node.id === state.selected ? GOLD : GROUND;
@@ -295,7 +462,8 @@
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ffffff";
+    // Dark type on the bright end of a ramp, white everywhere else.
+    ctx.fillStyle = state.colourBy !== "profile" && level(node) > 0.5 ? GROUND : "#ffffff";
     node.preview.forEach((line, row) => {
       ctx.fillText(line, node.x, node.y + (row - (node.preview.length - 1) / 2) * lineHeight);
     });
@@ -346,16 +514,41 @@
     return links;
   }
 
+  // Ids within `depth` hops of `root`, following the links currently visible.
+  function neighbourhood(root, depth) {
+    const ids = new Set([root]);
+    let edge = [root];
+    for (let hop = 0; hop < depth; hop++) {
+      const next = [];
+      for (const id of edge) {
+        for (const other of state.neighbours.get(id) || []) {
+          if (!ids.has(other.id)) {
+            ids.add(other.id);
+            next.push(other.id);
+          }
+        }
+      }
+      edge = next;
+    }
+    return ids;
+  }
+
   // Hand force-graph the nodes and links of the current view. Node objects
   // are reused so that memories keep their position between views.
   function rebuild() {
     indexNeighbours();
-    const nodes = [...state.nodes.values()];
+    if (state.local && !nodeOf(state.local.root)) state.local = null;
+    const ids = state.local ? neighbourhood(state.local.root, state.local.depth) : null;
+    const nodes = [];
+    for (const node of state.nodes.values()) if (!ids || ids.has(node.id)) nodes.push(node);
     for (const entity of state.entities.values()) {
       entity.degree = entity.memories.filter((id) => state.nodes.has(id)).length;
-      if (entity.degree) nodes.push(entity);
+      if (entity.degree && (!ids || ids.has(entity.id))) nodes.push(entity);
     }
-    const links = state.links.concat(entityLinks()).map((link) => ({ ...link }));
+    const links = [];
+    for (const link of state.links.concat(entityLinks())) {
+      if (!ids || (ids.has(link.source) && ids.has(link.target))) links.push({ ...link });
+    }
     state.fitted = false;
     state.view = { nodes, links };
     graph.graphData({ nodes, links });
@@ -369,17 +562,36 @@
   // between them and, while the layer is on, the entities. Mentions of an
   // entity are not counted as connections.
   function describe() {
-    const memories = state.view.nodes.filter((node) => !isEntity(node)).length;
-    const linkCount = state.view.links.filter((link) => link.strength !== undefined).length;
+    const shown = new Set();
+    for (const node of state.view.nodes) if (!isEntity(node) && visible(node)) shown.add(node.id);
+    let linkCount = 0;
+    for (const link of state.view.links) {
+      if (link.strength !== undefined && shown.has(endId(link.source)) && shown.has(endId(link.target))) {
+        linkCount++;
+      }
+    }
     const lines = [
-      plural(memories, "memory", "memories"),
+      plural(shown.size, "memory", "memories"),
       plural(linkCount, "connection", "connections"),
     ];
     // The third line appears while the entity layer is on.
     if ($("entities").checked) {
-      lines.push(plural(state.view.nodes.length - memories, "entity", "entities"));
+      const entities = state.view.nodes.filter((node) => isEntity(node) && visible(node)).length;
+      lines.push(plural(entities, "entity", "entities"));
     }
     $("summary").textContent = lines.join("\n");
+
+    const local = $("local");
+    local.hidden = !state.local;
+    if (state.local) {
+      const root = nodeOf(state.local.root);
+      $("local-text").textContent =
+        plural(state.local.depth, "hop", "hops") + " around “" + root.label + "”";
+    }
+    for (const button of $("depth").children) {
+      const on = !!state.local && String(state.local.depth) === button.dataset.depth;
+      button.setAttribute("aria-pressed", String(on));
+    }
 
     let notice = "";
     if (state.shown.size === 0) notice = "Turn on a profile to see its memories.";
@@ -422,13 +634,123 @@
     tip.style.top = y + "px";
   });
 
-  // Select a memory, which keeps it and its connections lit; null clears
-  // the selection.
+  // Select a memory and open its panel; null clears the selection.
   function select(id, moveTo = true) {
     state.selected = id && nodeOf(id) ? id : null;
-    const node = state.selected && nodeOf(id);
-    if (node && moveTo && node.x !== undefined) graph.centerAt(node.x, node.y, motion);
+    const panel = $("panel");
+    panel.hidden = !state.selected;
+    resize();
+    if (!state.selected) return redraw();
+
+    const node = nodeOf(id);
+    if (state.local && !neighbourhood(state.local.root, state.local.depth).has(id)) {
+      state.local.root = id;
+      rebuild();
+    }
+    if (moveTo && node.x !== undefined) graph.centerAt(node.x, node.y, motion);
+
+    const dot = Object.assign(document.createElement("span"), { className: "dot" });
+    dot.style.setProperty("--dot", isEntity(node) ? ENTITY_COLOUR : colourOf(node.profile));
+    $("panel-meta").replaceChildren(
+      dot,
+      document.createTextNode(isEntity(node) ? "Entity, " + node.entityType : node.profile)
+    );
+    $("panel-summaries").replaceChildren();
+    const tags = node.tags.slice(0, MAX_TAGS);
+    if (node.tags.length > MAX_TAGS) tags.push("and " + (node.tags.length - MAX_TAGS) + " more");
+    $("panel-tags").replaceChildren(
+      ...tags.map((tag) => Object.assign(document.createElement("span"), { textContent: tag }))
+    );
+    $("panel-content").textContent = "Loading";
+    panel.scrollTop = 0;
+
+    const linked = (state.neighbours.get(id) || []).slice().sort((a, b) => b.strength - a.strength);
+    $("panel-links-title").textContent = linked.length
+      ? plural(linked.length, "connection", "connections")
+      : "No connections";
+    $("panel-links").replaceChildren(
+      ...linked.map((other) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        const kind = Object.assign(document.createElement("span"), {
+          className: "kind" + (other.type === "contradicts" ? " contradicts" : ""),
+          textContent:
+            other.strength === undefined
+              ? isEntity(nodeOf(other.id))
+                ? "entity, " + nodeOf(other.id).entityType
+                : other.type.replace(/_/g, " ")
+              : other.type.replace(/_/g, " ") + ", strength " + other.strength.toFixed(2),
+        });
+        button.append(nodeOf(other.id).label, kind);
+        button.addEventListener("click", () => select(other.id));
+        const item = document.createElement("li");
+        item.append(button);
+        return item;
+      })
+    );
     redraw();
+
+    if (isEntity(node)) {
+      $("panel-content").textContent =
+        node.label + " is mentioned by " + plural(linked.length, "memory", "memories") + " in this graph.";
+      return;
+    }
+
+    const url = "/api/graph/memory/" + encodeURIComponent(id) +
+      "?profile=" + encodeURIComponent(node.profile);
+    loadSummaries(id, node.profile);
+    fetch(url)
+      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+      .then((memory) => {
+        if (state.selected !== id) return;
+        const facts = [node.profile];
+        if (memory.source) facts.push(memory.source);
+        if (memory.created_at) facts.push(String(memory.created_at).slice(0, 10));
+        $("panel-meta").replaceChildren(dot, document.createTextNode(facts.join(", ")));
+        $("panel-content").replaceChildren(renderMarkdown(memory.content));
+      })
+      .catch(() => {
+        if (state.selected === id)
+          $("panel-content").textContent =
+            "The text of this memory could not be loaded. Reload the page and select it again.";
+      });
+  }
+
+  // Topic summaries that cite the selected memory, each folded shut.
+  function loadSummaries(id, profile) {
+    const url = "/api/graph/memory/" + encodeURIComponent(id) +
+      "/summaries?profile=" + encodeURIComponent(profile);
+    const heading = Object.assign(document.createElement("h2"), { textContent: "Topic summaries" });
+    const note = (message) =>
+      $("panel-summaries").replaceChildren(
+        heading,
+        Object.assign(document.createElement("p"), { className: "empty", textContent: message })
+      );
+    fetch(url)
+      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+      .then((summaries) => {
+        if (state.selected !== id) return;
+        if (!summaries.length) return note("No topic summary cites this memory.");
+        $("panel-summaries").replaceChildren(
+          heading,
+          ...summaries.map((summary) => {
+            const title = document.createElement("summary");
+            const facts = [summary.status, summary.updated].filter(Boolean).join(", ");
+            title.append(
+              summary.topic || "Untitled topic",
+              Object.assign(document.createElement("span"), { textContent: facts ? "  " + facts : "" })
+            );
+            const body = Object.assign(document.createElement("div"), { className: "markdown" });
+            body.append(renderMarkdown(summary.content));
+            const item = document.createElement("details");
+            item.append(title, body);
+            return item;
+          })
+        );
+      })
+      .catch(() => {
+        if (state.selected === id) note("The topic summaries could not be loaded.");
+      });
   }
 
   function profileItem(profile) {
@@ -507,10 +829,13 @@
         state.links = data.links;
         state.truncated = data.truncated;
         state.totalNodes = data.total_nodes;
+        setSpan();
         renderProfiles();
+        markRecent();
         rebuild();
         search();
         if (state.selected && !nodeOf(state.selected)) select(null);
+        progress(40);
         if ($("entities").checked) return loadEntities();
       })
       .catch((error) => {
@@ -635,6 +960,77 @@
     }
   });
 
+  // Colour by: profile, or a ramp over one number. Chosen in its own window.
+  function setColourBy(value) {
+    state.colourBy = value;
+    for (const button of $("colour-options").querySelectorAll("button")) {
+      const on = button.dataset.colour === value;
+      button.setAttribute("aria-pressed", String(on));
+      if (on) $("colour-more").textContent = button.firstChild.textContent.trim();
+    }
+    redraw();
+  }
+  $("colour-options").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    setColourBy(button.dataset.colour);
+    $("colour-dialog").close();
+  });
+  setColourBy("profile");
+
+  // Timeline: the slider counts days from the first memory to the last.
+  function setSpan() {
+    const days = [];
+    for (const node of state.nodes.values()) if (node.created) days.push(day(node.created));
+    state.span = days.length ? { min: Math.min(...days), max: Math.max(...days) } : null;
+    const length = state.span ? state.span.max - state.span.min : 0;
+    const slider = $("until");
+    const atEnd = !state.until;
+    slider.max = length;
+    if (atEnd) slider.value = length;
+    slider.disabled = $("play").disabled = length === 0;
+    setUntil();
+  }
+
+  function setUntil() {
+    const slider = $("until");
+    const atEnd = !state.span || Number(slider.value) >= Number(slider.max);
+    state.until = atEnd
+      ? null
+      : new Date((state.span.min + Number(slider.value)) * DAY).toISOString().slice(0, 10);
+    // At the right-hand end the label is the day of the newest memory.
+    $("until-value").textContent =
+      state.until || (state.span ? new Date(state.span.max * DAY).toISOString().slice(0, 10) : "");
+    describe();
+    redraw();
+  }
+
+  let playing = null;
+  function stopPlaying() {
+    clearInterval(playing);
+    playing = null;
+    $("play").textContent = "Play";
+  }
+  $("until").addEventListener("input", () => {
+    stopPlaying();
+    setUntil();
+  });
+  // Play grows the graph from its first day to its last in about eight
+  // seconds, however many days that is.
+  $("play").addEventListener("click", () => {
+    if (playing) return stopPlaying();
+    const slider = $("until");
+    const length = Number(slider.max);
+    if (Number(slider.value) >= length) slider.value = 0;
+    const step = Math.max(1, Math.ceil(length / 130));
+    $("play").textContent = "Pause";
+    playing = setInterval(() => {
+      slider.value = Math.min(length, Number(slider.value) + step);
+      setUntil();
+      if (Number(slider.value) >= length) stopPlaying();
+    }, Math.max(60, Math.min(600, (8000 * step) / length)));
+  });
+
   // Entity layer: the people, tools and files that two or more memories share.
   function loadEntities() {
     const shown = state.profiles.map((p) => p.name).filter((name) => state.shown.has(name));
@@ -682,28 +1078,101 @@
   $("strength").addEventListener("input", (event) => {
     state.minStrength = Number(event.target.value);
     $("strength-value").textContent = state.minStrength.toFixed(2);
-    indexNeighbours();
-    redraw();
+    if (state.local) rebuild();
+    else {
+      indexNeighbours();
+      redraw();
+    }
+  });
+
+  $("depth").addEventListener("click", (event) => {
+    const depth = Number(event.target.dataset.depth);
+    if (!depth || !state.selected) return;
+    state.local = { root: state.selected, depth };
+    rebuild();
+  });
+
+  $("local-exit").addEventListener("click", () => {
+    state.local = null;
+    rebuild();
   });
 
   // "Show all" opens a window in the middle of the page. It closes on its
   // Close button, on Escape, or on a click on the dimmed area around it.
-  const dialog = $("profiles-dialog");
-  $("profiles-more").addEventListener("click", () => dialog.showModal());
-  dialog.querySelector(".close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close();
-  });
+  for (const name of ["profiles", "sources", "colour"]) {
+    const dialog = $(name + "-dialog");
+    const opener = $(name + "-more");
+    if (opener) opener.addEventListener("click", () => dialog.showModal());
+    dialog.querySelector(".close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
   $("freeze").addEventListener("change", setAmbient);
+  $("panel-close").addEventListener("click", () => select(null));
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") select(null);
   });
   window.addEventListener("resize", resize);
 
+  // The loading screen: a bar that fills as each part arrives, and a tip that
+  // changes every few seconds, starting from a random one.
+  const TIPS = [
+    "Click a memory to read it and see what it is connected to.",
+    "Bigger bubbles are memories with more connections.",
+    "Red connections join memories that contradict each other.",
+    "Press Enter in “Search memories” to open the first match.",
+    "Hybrid search finds memories by meaning as well as by keywords.",
+    "Raise “Minimum connection strength” to hide weak connections.",
+    "Press Play to watch your memories arrive in the order they were stored.",
+    "Open a memory and choose 1, 2 or 3 hops to see only its neighbourhood.",
+    "Click a profile in the Profiles window to hide or show its memories.",
+    "“Colour by” can show the confidence or the importance of each memory.",
+    "“Freeze Graph” stops the slow drift of the bubbles.",
+    "Press Escape to close the memory you have open.",
+    "The earlier statistics page is still at /overview.",
+    "“ogham dashboard --profile NAME” opens the dashboard on another profile.",
+    "“ogham search \"your question\"” runs a hybrid search from the terminal.",
+    "“ogham hooks install” makes your AI client recall memories when a session starts.",
+    "Ogham's hooks mask API keys, tokens and passwords before anything is stored.",
+    "store_decision keeps the reasoning and the alternatives next to the decision.",
+    "reinforce_memory raises a memory's confidence; contradict_memory lowers it.",
+    "Pass several names in “profiles” to hybrid_search to search them together.",
+    "link_unlinked connects memories that have no connections yet.",
+    "suggest_connections finds memories that mention the same entities.",
+    "compile_wiki turns the memories of one tag into a single summary page.",
+    "set_profile_ttl makes the memories of a profile expire after a number of days.",
+    "“ogham health” scores your memory store on eight dimensions.",
+    "“ogham export --format okf” writes a profile as a folder of Markdown files.",
+  ];
+  let tipAt = Math.floor(Math.random() * TIPS.length);
+  function nextTip() {
+    $("loading-tip").textContent = "Tip: " + TIPS[tipAt % TIPS.length];
+    tipAt += 1;
+  }
+  nextTip();
+  const tips = setInterval(nextTip, 5000);
+
+  let filled = 0;
+  function progress(add) {
+    if (!document.body.classList.contains("loading")) return;
+    filled = Math.min(100, filled + add);
+    $("loading-fill").style.width = filled + "%";
+    $("loading-bar").setAttribute("aria-valuenow", String(filled));
+  }
+  progress(5);
+
   const asked = new URLSearchParams(location.search).get("profiles");
-  // Everything is fetched and laid out behind "Loading dashboard...", then
-  // shown at once. The short wait lets the graph settle into view first.
-  load(asked === null ? null : asked.split(",").filter(Boolean)).then(() =>
-    setTimeout(() => document.body.classList.remove("loading"), 800)
-  );
+  // Everything is fetched and laid out behind the loading screen, then shown
+  // at once. The short wait lets the graph settle into view and the bar fill.
+  Promise.all([
+    load(asked === null ? null : asked.split(",").filter(Boolean)).then(() => progress(25)),
+    loadOverview().then(() => progress(20)),
+  ]).then(() => {
+    progress(100);
+    setTimeout(() => {
+      clearInterval(tips);
+      document.body.classList.remove("loading");
+    }, 800);
+  });
 })();

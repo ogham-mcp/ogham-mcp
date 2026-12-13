@@ -31,8 +31,9 @@ MAX_ENTITIES_LIMIT = 1000
 MIN_ENTITY_MENTIONS = 2
 
 SEARCH_LIMIT = 20
+RECENT_BATCH = 50
 
-_ASSET_NAMES = frozenset({"force-graph.min.js", "graph.css", "graph.js"})
+_ASSET_NAMES = frozenset({"force-graph.min.js", "graph.css", "graph.js", "markdown.js"})
 
 _HTML_TEMPLATE = """\
 <!doctype html>
@@ -46,7 +47,12 @@ _HTML_TEMPLATE = """\
 </style>
 </head>
 <body class="loading">
-<p id="loading" role="status">Loading dashboard...</p>
+<div id="loading">
+  <p role="status">Loading dashboard...</p>
+  <div id="loading-bar" role="progressbar" aria-label="Loading" aria-valuemin="0"
+    aria-valuemax="100" aria-valuenow="0"><span id="loading-fill"></span></div>
+  <p id="loading-tip"></p>
+</div>
 <div id="graph" aria-label="Graph of memories and their connections"></div>
 
 <header id="bar">
@@ -55,16 +61,27 @@ _HTML_TEMPLATE = """\
 </header>
 
 <div id="left">
-<section class="box" aria-label="Graph controls">
+<section id="controls" class="box" aria-label="Graph controls">
   <label class="field" for="search">Search memories</label>
   <input id="search" type="search" placeholder="Text or tag" autocomplete="off" />
   <p id="search-count" class="hint" aria-live="polite"></p>
   <label class="check"><input id="hybrid" type="checkbox" checked /> Hybrid search</label>
 
+  <span class="field" id="colour-label">Colour by</span>
+  <button id="colour-more" class="choice" type="button" aria-describedby="colour-label">
+    Profile
+  </button>
+
   <label class="field" for="strength">
     Minimum connection strength: <output id="strength-value">0.00</output>
   </label>
   <input id="strength" type="range" min="0" max="1" step="0.01" value="0" />
+
+  <label class="field" for="until">Memories up to: <output id="until-value"></output></label>
+  <div class="with-button">
+    <input id="until" type="range" min="0" max="0" step="1" value="0" />
+    <button id="play" type="button">Play</button>
+  </div>
 
   <label class="check">
     <input id="entities" type="checkbox" checked /> Show entities
@@ -80,6 +97,12 @@ _HTML_TEMPLATE = """\
   <h2>Profiles</h2>
   <ul id="profiles" class="profile-list"></ul>
   <button id="profiles-more" class="more" type="button" hidden>Show all</button>
+</section>
+<section class="box" aria-label="Sources">
+  <div id="sources-ring" class="ring"></div>
+  <h2>Sources</h2>
+  <div id="sources"></div>
+  <button id="sources-more" class="more" type="button" hidden>Show all</button>
 </section>
 </div>
 
@@ -101,18 +124,69 @@ _HTML_TEMPLATE = """\
   <ol id="search-results" class="rows"></ol>
 </section>
 
+<section id="side" aria-label="Recent memories and activity of the profile {title}">
+  <div class="window">
+    <h2>Recent memories</h2>
+    <ul id="recent" class="rows"></ul>
+  </div>
+  <div class="window">
+    <h2>Activity</h2>
+    <ul id="activity" class="rows"></ul>
+  </div>
+</section>
+
+<div id="local" hidden>
+  <span id="local-text"></span>
+  <button id="local-exit" type="button">Show the whole graph</button>
+</div>
+
 <dialog id="profiles-dialog" aria-labelledby="profiles-dialog-title">
   <button class="close" type="button">Close</button>
   <h2 id="profiles-dialog-title">Profiles</h2>
   <label class="check"><input id="profiles-every" type="checkbox" /> Select all</label>
   <ul id="profiles-all" class="profile-list"></ul>
 </dialog>
+<dialog id="colour-dialog" aria-labelledby="colour-dialog-title">
+  <button class="close" type="button">Close</button>
+  <h2 id="colour-dialog-title">Colour by</h2>
+  <ul id="colour-options" class="options">
+    <li><button type="button" data-colour="profile">Profile</button></li>
+    <li><button type="button" data-colour="confidence">Confidence</button></li>
+    <li><button type="button" data-colour="importance">Importance</button></li>
+  </ul>
+</dialog>
+<dialog id="sources-dialog" aria-labelledby="sources-dialog-title">
+  <button class="close" type="button">Close</button>
+  <h2 id="sources-dialog-title">Sources</h2>
+  <div id="sources-all"></div>
+</dialog>
 
 <div id="tip" hidden></div>
 <p id="notice" hidden></p>
 
+<aside id="panel" hidden aria-label="Selected memory">
+  <button id="panel-close" type="button" aria-label="Close">Close</button>
+  <p id="panel-meta"></p>
+  <div id="panel-tags"></div>
+  <div id="panel-actions">
+    <span>Show only this memory and its connections, out to</span>
+    <span id="depth" role="group" aria-label="Number of hops">
+      <button type="button" data-depth="1">1 hop</button>
+      <button type="button" data-depth="2">2 hops</button>
+      <button type="button" data-depth="3">3 hops</button>
+    </span>
+  </div>
+  <div id="panel-content" class="markdown"></div>
+  <div id="panel-summaries"></div>
+  <h2 id="panel-links-title"></h2>
+  <ul id="panel-links"></ul>
+</aside>
+
 <script>
 {force_graph}
+</script>
+<script>
+{markdown_js}
 </script>
 <script>
 {graph_js}
@@ -135,11 +209,12 @@ def _escape_html(text: str) -> str:
 
 
 def render_page(profile: str) -> str:
-    """HTML of the dashboard for ``profile``: the graph, with its controls over it."""
+    """HTML of the dashboard for ``profile``: the graph, with windows over it."""
     return _HTML_TEMPLATE.format(
         title=_escape_html(profile),
         css=load_asset("graph.css"),
         force_graph=load_asset("force-graph.min.js"),
+        markdown_js=load_asset("markdown.js"),
         graph_js=load_asset("graph.js"),
     )
 
@@ -170,9 +245,10 @@ def profile_choices(bound_profile: str) -> list[dict[str, Any]]:
 def build_graph(profiles: list[str], max_nodes: int = DEFAULT_MAX_NODES) -> dict[str, Any]:
     """Nodes and links of the given profiles, sized for the browser.
 
-    Nodes carry a short label, never the full text. Links are kept only when
-    both ends are among the nodes, and a pair linked in both directions with
-    the same type is sent once.
+    Nodes carry a short label, never the full text; the page fetches the text
+    of one memory when it is selected. Links are kept only when both ends are
+    among the nodes, and a pair linked in both directions with the same type
+    is sent once.
     """
     nodes: dict[str, dict[str, Any]] = {}
     for profile in profiles:
@@ -183,6 +259,9 @@ def build_graph(profiles: list[str], max_nodes: int = DEFAULT_MAX_NODES) -> dict
                 "profile": profile,
                 "label": _label(str(memory.get("content") or "")),
                 "tags": list(memory.get("tags") or []),
+                "created": str(memory.get("created_at") or "")[:10],
+                "confidence": memory.get("confidence"),
+                "importance": memory.get("importance"),
                 "degree": 0,
             }
 
@@ -289,6 +368,27 @@ def build_entities(
     }
 
 
+def recent_memories(profile: str, offset: int = 0, limit: int = RECENT_BATCH) -> dict[str, Any]:
+    """One batch of ``profile``'s memories, newest first, starting at ``offset``."""
+    rows = sorted(
+        get_all_memories_full(profile),
+        key=lambda row: (str(row.get("created_at") or ""), str(row.get("id"))),
+        reverse=True,
+    )
+    return {
+        "total": len(rows),
+        "memories": [
+            {
+                "id": str(row["id"]),
+                "label": _label(str(row.get("content") or "")),
+                "created_at": str(row.get("created_at") or ""),
+                "source": row.get("source"),
+            }
+            for row in rows[offset : offset + limit]
+        ],
+    }
+
+
 def search_graph(
     query: str, profile: str, profiles: list[str], limit: int = SEARCH_LIMIT
 ) -> list[dict[str, Any]]:
@@ -324,4 +424,22 @@ def search_graph(
         }
         for row in results
         if row.get("id")
+    ]
+
+
+def memory_summaries(memory_id: str) -> list[dict[str, Any]]:
+    """Compiled topic summaries that cite a memory, freshest first."""
+    from ogham.topic_summaries import get_affected_summaries_by_memory_id
+
+    rows = get_affected_summaries_by_memory_id(memory_id)
+    rows.sort(key=lambda row: str(row.get("updated_at") or ""), reverse=True)
+    return [
+        {
+            "topic": row.get("topic_key"),
+            "content": row.get("content") or "",
+            "status": row.get("status"),
+            "updated": str(row.get("updated_at") or "")[:10],
+            "sources": row.get("source_count"),
+        }
+        for row in rows
     ]

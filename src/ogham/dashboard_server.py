@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from ogham.database import (
     get_all_memories_full,
+    get_memory_by_id,
     get_memory_stats,
     list_recent_memories,
     query_audit_log,
@@ -105,6 +106,15 @@ def create_app(profile: str = "default") -> FastAPI:
         graph["shown"] = wanted
         return JSONResponse(graph)
 
+    @app.get("/api/graph/recent")
+    def api_graph_recent(
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> Any:
+        from ogham.dashboard_graph import recent_memories
+
+        return JSONResponse(recent_memories(profile, offset, limit))
+
     # Search and entities are POST with a JSON body. Search embeds the query,
     # which costs a provider request, so it must not be something another web
     # page open in the same browser can fire: a cross-site form or image
@@ -132,6 +142,32 @@ def create_app(profile: str = "default") -> FastAPI:
                 set(body.memory_ids),
                 min(body.max_entities or DEFAULT_MAX_ENTITIES, MAX_ENTITIES_LIMIT),
             )
+        )
+
+    @app.get("/api/graph/memory/{memory_id}/summaries")
+    def api_graph_memory_summaries(
+        memory_id: str,
+        memory_profile: str | None = Query(default=None, alias="profile"),
+    ) -> Any:
+        from ogham.dashboard_graph import memory_summaries
+
+        _, wanted = _graph_profiles(_split(memory_profile))
+        if not wanted or get_memory_by_id(memory_id, wanted[0]) is None:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        return JSONResponse(memory_summaries(memory_id))
+
+    @app.get("/api/graph/memory/{memory_id}")
+    def api_graph_memory(
+        memory_id: str,
+        memory_profile: str | None = Query(default=None, alias="profile"),
+    ) -> Any:
+        _, wanted = _graph_profiles(_split(memory_profile))
+        memory = get_memory_by_id(memory_id, wanted[0]) if wanted else None
+        if memory is None:
+            raise HTTPException(status_code=404, detail="Memory not found")
+        keys = ("id", "content", "tags", "source", "profile", "created_at", "updated_at")
+        return JSONResponse(
+            json.loads(json.dumps({key: memory.get(key) for key in keys}, default=str))
         )
 
     @app.get("/", response_class=HTMLResponse)

@@ -37,6 +37,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   two or more memories on the page mention, drawn as hollow diamonds and
   linked to those memories and to each other. New route
   `POST /api/graph/entities`, which takes the ids of the memories on the page.
+- **A memory panel, windows and a timeline on the dashboard.** Click a memory
+  to read its text (rendered as Markdown), tags and connections in a side
+  panel, with the topic summaries that cite it, and from there show only its
+  neighbourhood out to 1, 2 or 3 hops. Windows show the sources, the recent
+  memories (loaded a batch at a time as the window is scrolled) and the audit
+  log of the dashboard's profile. "Colour by" tints memories by confidence or
+  importance. A timeline slider hides memories created after a chosen day,
+  and Play grows the graph from its first day to its last. The loading screen
+  has a progress bar and shows tips. New routes: `/api/graph/recent`,
+  `/api/graph/memory/{id}` and `/api/graph/memory/{id}/summaries`.
 - **`list_relationships(profile)` on both backends.** Returns every
   relationship whose source memory is in the profile, read in pages of 1,000
   until a page comes back empty. It backs the graph page; no migration is

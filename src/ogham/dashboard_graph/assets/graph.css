@@ -5,6 +5,7 @@
   --ink: #c9d1d9;
   --muted: #9ca3af;
   --gold: #c8a84e;
+  --contradicts: #eb6263;
   --glass: rgba(13, 17, 23, 0.55);
   --title: Arial, sans-serif;
   --body: Arial, sans-serif;
@@ -24,36 +25,57 @@ html, body {
 
 #graph { position: fixed; inset: 0; }
 
-/* Until everything has loaded, only one line is on screen;
+/* Until everything has loaded, only one line, a bar and a tip are on screen;
    then the graph and the windows come in together. */
 #loading {
   position: fixed;
   inset: 0;
   z-index: 1;
-  display: grid;
-  place-items: center;
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
   color: var(--muted);
   font-size: 15px;
   pointer-events: none;
 }
+#loading p { margin: 0; }
+#loading-bar { width: min(320px, 60vw); height: 3px; background: var(--border); }
+#loading-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--gold);
+  transition: width 0.6s ease-out;
+}
+/* Two lines are kept for the tip, so the bar does not move when it changes. */
+#loading-tip {
+  width: min(460px, 80vw);
+  min-height: 3em;
+  font-size: 13px;
+  text-align: center;
+}
 body:not(.loading) #loading { display: none; }
-#graph, #left, #bar, #finder { transition: opacity 0.4s; }
-.loading #graph, .loading #left, .loading #bar, .loading #notice, .loading #finder {
+#graph, #left, #side, #bar, #finder { transition: opacity 0.4s; }
+.loading #graph, .loading #left, .loading #side, .loading #bar, .loading #notice,
+.loading #finder {
   opacity: 0;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  #graph, #left, #bar, #finder { transition: none; }
+  #graph, #left, #side, #bar, #finder, #loading-fill { transition: none; }
 }
 
 /* The header and the windows are drawn at 77% of their designed size, which
    leaves more of the page to the graph. Offsets and widths shrink with them. */
-#bar, #left, #finder, dialog { zoom: 0.77; }
+#bar, #left, #side, #finder, dialog { zoom: 0.77; }
 
 h1, h2 { font-family: var(--title); font-weight: normal; margin: 0; }
 h1 { font-size: 22px; line-height: 1.2; }
 h2 { font-size: 15px; margin-top: 18px; }
+
+a { color: var(--gold); }
 
 button, input { font: inherit; color: inherit; }
 
@@ -159,8 +181,24 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.3); box-shadow
 #left .field, #left .check { margin-top: 6px; }
 #left .field:first-child { margin-top: 0; }
 #left .box h2 { margin-top: 6px; line-height: 1.15; }
-#left .profile-list { margin-top: 3px; }
+#left .profile-list, #left .source-list { margin-top: 3px; }
+#left .source-list li { margin-top: 0; }
 #left .more { margin-top: 2px; padding: 0; }
+/* The three boxes share the height of the window and spread their rows
+   over it. The spacing above is the tightest they go; on a window too short
+   for that, the column scrolls. */
+#left .box {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+#left #controls { flex-grow: 3; }
+/* In the two ring boxes the spare height goes around the ring, so each
+   heading stays with its list. */
+#left .box:not(#controls) { justify-content: flex-start; }
+#left .ring { flex: 1 0 auto; display: flex; align-items: center; }
+#left .more { align-self: flex-start; }
 .more {
   margin: 4px 0 0 22px;
   padding: 2px 0;
@@ -190,7 +228,7 @@ dialog .close { float: right; }
 dialog .check { margin: 0 0 4px 4px; }
 #strength-value { color: var(--ink); font-variant-numeric: tabular-nums; }
 
-.profile-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.profile-list, #panel-links { list-style: none; margin: 6px 0 0; padding: 0; }
 
 .profile-list button {
   display: flex;
@@ -215,7 +253,24 @@ dialog .check { margin: 0 0 4px 4px; }
 .profile-list .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-list .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-#tip[hidden], #notice[hidden] { display: none; }
+
+#local {
+  position: fixed;
+  top: 20px;
+  left: 288px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(520px, calc(100% - 628px));
+  padding: 6px 8px 6px 14px;
+  background: var(--surface);
+  border: 1px solid var(--gold);
+  font-size: 13px;
+}
+#local[hidden], #panel[hidden], #tip[hidden], #notice[hidden] { display: none; }
+#local-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#local button { flex: none; }
 
 #tip {
   position: fixed;
@@ -242,11 +297,117 @@ dialog .check { margin: 0 0 4px 4px; }
   font-size: 13px;
 }
 
+#panel {
+  z-index: 2;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100%);
+  overflow-y: auto;
+  padding: 18px 22px 28px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+#panel-close { float: right; margin-left: 12px; }
+#panel-meta { margin: 0; color: var(--muted); font-size: 13px; }
+#panel-meta .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+#panel-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+#panel-tags span {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+#panel-actions { margin-top: 14px; font-size: 13px; color: var(--muted); }
+#depth { display: inline-flex; gap: 4px; margin-top: 6px; }
+#depth button { color: var(--ink); }
+#depth button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+#panel-content {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  font: 13.5px/1.6 var(--body);
+}
+/* Single line breaks in a memory are kept, as they usually carry meaning. */
+.markdown p, .markdown li { white-space: pre-line; }
+.markdown > :first-child { margin-top: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown pre,
+.markdown blockquote, .markdown .table { margin: 0 0 12px; }
+.markdown h3, .markdown h4, .markdown h5, .markdown h6 {
+  margin: 20px 0 8px;
+  font-family: var(--title);
+  font-weight: normal;
+  line-height: 1.3;
+}
+.markdown h3 { font-size: 19px; }
+.markdown h4 { font-size: 16.5px; }
+.markdown h5, .markdown h6 { font-size: 14.5px; }
+.markdown ul, .markdown ol { padding-left: 20px; }
+.markdown li > ul, .markdown li > ol { margin: 2px 0 0; }
+.markdown code {
+  padding: 1px 4px;
+  background: var(--ground);
+  font: 12.5px/1.5 var(--body);
+}
+.markdown pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--ground);
+  border: 1px solid var(--border);
+}
+.markdown pre code { padding: 0; background: none; overflow-wrap: normal; }
+.markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+.markdown hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.markdown .table { overflow-x: auto; }
+.markdown table { border-collapse: collapse; font-size: 12.5px; overflow-wrap: normal; }
+.markdown th, .markdown td {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.markdown th { font-weight: 600; }
+#panel-links li { margin-top: 2px; }
+#panel-links button {
+  display: block;
+  width: 100%;
+  padding: 5px 6px;
+  border-color: transparent;
+  text-align: left;
+}
+#panel-links button:hover { border-color: var(--border); }
+#panel-links .kind { display: block; color: var(--muted); font-size: 12px; }
+#panel-links .kind.contradicts { color: var(--contradicts); }
+
 .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
 .check input { accent-color: var(--gold); margin: 0; }
 .check[hidden] { display: none; }
 
 /* Windows are frosted glass: the graph shows through them, blurred. */
+#side {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  bottom: 20px;
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
 .window {
   flex: none;
   display: flex;
@@ -259,6 +420,7 @@ dialog .check { margin: 0 0 4px 4px; }
   backdrop-filter: blur(10px);
   pointer-events: auto;
 }
+#side .window { flex: 1 1 0; overflow-y: auto; }
 .window h2 {
   margin: 0;
   padding: 10px 0;
@@ -266,7 +428,12 @@ dialog .check { margin: 0 0 4px 4px; }
 }
 .window > :not(h2) { margin: 0 0 14px; }
 
-.rows { list-style: none; margin: 0; padding: 0; }
+.rows, .source-list { list-style: none; margin: 0; padding: 0; }
+.source-list li { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 13px; }
+.source-list .swatch { flex: none; width: 9px; height: 9px; }
+.source-list .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-list .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
 .rows li { margin: 0 -6px; }
 .rows button {
   display: block;
@@ -279,6 +446,7 @@ dialog .check { margin: 0 0 4px 4px; }
 .rows button:disabled { cursor: default; }
 .rows .first { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows .when { display: block; color: var(--muted); font-size: 12px; }
+.empty { color: var(--muted); font-size: 13px; }
 
 #entities-count[hidden] { display: none; }
 
@@ -336,6 +504,41 @@ dialog .check { margin: 0 0 4px 4px; }
 #search-status { min-height: 0; font-size: 13px; }
 .hint:empty { display: none; }
 
+.choice {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 8px;
+  background: var(--ground);
+  text-align: left;
+}
+.options { list-style: none; margin: 0; padding: 0; }
+.options button {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-color: transparent;
+  text-align: left;
+}
+.options button:hover { border-color: var(--border); }
+.options button[aria-pressed="true"] { border-color: var(--gold); }
+
+.with-button { display: flex; align-items: center; gap: 10px; }
+.with-button input { flex: 1; min-width: 0; }
+.with-button button { flex: none; padding: 1px 8px; font-size: 12px; }
+#until-value { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+#panel-summaries { margin-top: 18px; }
+#panel-summaries h2 { margin: 0 0 6px; font-size: 15px; }
+#panel-summaries details { border-top: 1px solid var(--border); }
+#panel-summaries summary { padding: 6px 0; cursor: pointer; font-size: 13.5px; }
+#panel-summaries summary span { color: var(--muted); font-size: 12px; }
+#panel-summaries #panel-content { font: 13.5px/1.6 var(--body); overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  #side { display: none; }
+}
 @media (max-width: 720px) {
   #left { display: none; }
   #bar { width: auto; }
