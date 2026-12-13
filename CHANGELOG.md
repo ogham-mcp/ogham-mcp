@@ -27,7 +27,7 @@ The dashboard knowledge graph is by C. Rhys Campbell
   above 1,500 memories.
   [force-graph](https://github.com/vasturiano/force-graph) 1.52.1 (MIT) is
   vendored inside the wheel, so the page makes no third-party request; its
-  licence is at `ogham/dashboard_graph/assets/force-graph.LICENSE.txt`.
+  licence is at `ogham/vendor/force-graph.LICENSE.txt`.
   New route, unauthenticated like the existing ones: `/api/graph`. It reads
   the dashboard's own profile unless the request names others.
 - **Hybrid search on the dashboard.** A window under the graph runs Ogham's
