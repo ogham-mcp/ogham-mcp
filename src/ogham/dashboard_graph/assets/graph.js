@@ -415,12 +415,17 @@
   });
 
   // Fetch the graph of the given profiles; null means the dashboard's own.
+  // Only the answer to the latest request is used: a slow earlier one must
+  // not replace what was asked for after it.
+  let requested = 0;
   function load(names) {
+    const turn = ++requested;
     const query = names ? "?profiles=" + names.map(encodeURIComponent).join(",") : "";
     if (names) history.replaceState(null, "", location.pathname + query);
     return fetch("/api/graph" + query)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((data) => {
+        if (turn !== requested) return;
         state.profiles = data.profiles;
         state.profiles.forEach((profile, index) => {
           colours.set(profile.name, PROFILE_COLOURS[index] || OTHER_COLOUR);
@@ -442,6 +447,7 @@
       })
       .catch((error) => {
         console.error(error);
+        if (turn !== requested) return;
         $("summary").textContent = "The graph could not be loaded";
         $("notice").textContent =
           "The dashboard did not answer. Check that it is still running, then reload the page.";
