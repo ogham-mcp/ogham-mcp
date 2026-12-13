@@ -235,6 +235,17 @@ class DatabaseBackend(Protocol):
         limit: int = 20,
     ) -> list[dict[str, Any]]: ...
 
+    def list_relationships(
+        self,
+        profile: str,
+    ) -> list[dict[str, Any]]:
+        """Return every relationship whose source memory is in ``profile``.
+
+        Rows carry ``id``, ``source_id``, ``target_id``, ``relationship`` and
+        ``strength``, ordered by ``id``. The target may be in another profile.
+        """
+        ...
+
     # ── Hebbian Decay ─────────────────────────────────────────────────
 
     def apply_hebbian_decay(self, profile: str, batch_size: int = 1000) -> int: ...
