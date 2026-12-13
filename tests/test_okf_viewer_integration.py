@@ -33,7 +33,7 @@ def test_export_okf_bundle_include_viewer_writes_html(tmp_path: Path) -> None:
     viewer = bundle / "viewer.html"
     assert viewer.exists()
     html = viewer.read_text()
-    assert "Cytoscape Consortium" in html
+    assert "ForceGraph(" in html
     assert "hello world" in html
 
 

@@ -114,6 +114,7 @@ class DatabaseBackend(Protocol):
         limit: int = 10,
         source: str | None = None,
         tags: list[str] | None = None,
+        offset: int = 0,
     ) -> list[dict[str, Any]]: ...
 
     def get_all_memories_full(
@@ -234,6 +235,17 @@ class DatabaseBackend(Protocol):
         relationship_types: list[str] | None = None,
         limit: int = 20,
     ) -> list[dict[str, Any]]: ...
+
+    def list_relationships(
+        self,
+        profile: str,
+    ) -> list[dict[str, Any]]:
+        """Return every relationship whose source memory is in ``profile``.
+
+        Rows carry ``id``, ``source_id``, ``target_id``, ``relationship`` and
+        ``strength``, ordered by ``id``. The target may be in another profile.
+        """
+        ...
 
     # ── Hebbian Decay ─────────────────────────────────────────────────
 

@@ -35,6 +35,7 @@ from ogham.entity_graph import (
     check_evidence_class,
     split_entity_ref,
 )
+from ogham.supabase.paging import chunks, select_all
 
 
 def _rows(data: Any) -> list[dict[str, Any]]:
@@ -317,22 +318,29 @@ class SupabaseEntityGraph:
         """
         ids: set[int] = set()
 
-        linked = (
-            self._client.table("memory_entities")
-            .select("entity_id")
-            .eq("profile", profile)
-            .execute()
+        # Every read here is paged (TBU-332): PostgREST drops rows past its
+        # max-rows cap without an error, and each page needs a total order.
+        linked = select_all(
+            lambda: (
+                self._client.table("memory_entities")
+                .select("memory_id,entity_id")
+                .eq("profile", profile)
+                .order("memory_id")
+                .order("entity_id")
+            )
         )
-        for row in _rows(linked.data):
+        for row in _rows(linked):
             ids.add(int(row["entity_id"]))
 
-        edge_rows = (
-            self._client.table("entity_edges")
-            .select("subject_id,object_id")
-            .eq("profile", profile)
-            .execute()
+        edge_rows = select_all(
+            lambda: (
+                self._client.table("entity_edges")
+                .select("id,subject_id,object_id")
+                .eq("profile", profile)
+                .order("id")
+            )
         )
-        for row in _rows(edge_rows.data):
+        for row in _rows(edge_rows):
             ids.add(int(row["subject_id"]))
             ids.add(int(row["object_id"]))
 
@@ -342,45 +350,59 @@ class SupabaseEntityGraph:
         if not ids:
             return []
 
-        result = (
-            self._client.table("entities")
-            .select("id,canonical_name,entity_type")
-            .in_("id", sorted(ids))
-            .order("id")
-            .execute()
-        )
+        # The id list travels in the URL, so it is sent in chunks. Chunks
+        # follow sorted id order, so the concatenation stays ordered by id.
+        rows: list[Any] = []
+        for chunk in chunks(sorted(ids)):
+            rows.extend(
+                select_all(
+                    lambda chunk=chunk: (
+                        self._client.table("entities")
+                        .select("id,canonical_name,entity_type")
+                        .in_("id", chunk)
+                        .order("id")
+                    )
+                )
+            )
         return [
             Entity(
                 id=int(row["id"]),
                 canonical_name=row["canonical_name"],
                 entity_type=row["entity_type"],
             )
-            for row in _rows(result.data)
+            for row in _rows(rows)
         ]
 
     def list_edges(self, profile: str, *, current_only: bool = True) -> list[EntityEdge]:
-        query = (
-            self._client.table("entity_edges")
-            .select(
-                "id,subject_id,predicate,object_id,profile,fact_id,strength,metadata,"
-                "derived_from,valid_from,valid_to"
+        def build() -> Any:
+            query = (
+                self._client.table("entity_edges")
+                .select(
+                    "id,subject_id,predicate,object_id,profile,fact_id,strength,metadata,"
+                    "derived_from,valid_from,valid_to"
+                )
+                .eq("profile", profile)
             )
-            .eq("profile", profile)
-        )
-        if current_only:
-            query = query.is_("valid_to", "null")
-        return [self._row_to_edge(row) for row in _rows(query.order("id").execute().data)]
+            if current_only:
+                query = query.is_("valid_to", "null")
+            return query.order("id")
+
+        return [self._row_to_edge(row) for row in _rows(select_all(build))]
 
     def list_aliases(self, profile: str) -> dict[int, list[str]]:
-        result = (
-            self._client.table("entity_aliases")
-            .select("entity_id,alias")
-            .eq("profile", profile)
-            .order("entity_id")
-            .execute()
+        # alias is unique per profile, so (entity_id, alias) is a total
+        # order -- the same one the Postgres backend uses (TBU-332).
+        rows = select_all(
+            lambda: (
+                self._client.table("entity_aliases")
+                .select("entity_id,alias")
+                .eq("profile", profile)
+                .order("entity_id")
+                .order("alias")
+            )
         )
         out: dict[int, list[str]] = {}
-        for row in _rows(result.data):
+        for row in _rows(rows):
             out.setdefault(int(row["entity_id"]), []).append(row["alias"])
         return out
 

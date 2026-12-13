@@ -449,9 +449,9 @@ def _search_impl(
         )
         # TBU-301: this path calls the database directly, so it has to demote
         # superseded memories itself, as the recall hooks do. Fail-open.
-        from ogham.service import _demote_superseded
+        from ogham.service import demote_superseded
 
-        results = _demote_superseded(results, target)
+        results = demote_superseded(results, target)
 
     if not results:
         if output_json:

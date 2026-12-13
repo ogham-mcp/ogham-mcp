@@ -755,12 +755,12 @@ def search_memories_enriched(
     # it one layer up silently fixed nothing for them. See TBU-207.
     #
     # NOT every search path comes through here. The recall hooks call
-    # `database.hybrid_search_memories` directly and call `_demote_superseded`
+    # `database.hybrid_search_memories` directly and call `demote_superseded`
     # themselves, and so does `ogham search` (cli._search_impl, TBU-301).
     # The extract_facts path below still skips demotion: the extractor reads
     # every row, so ordering would not change what it sees.
     if results and not extract_facts:
-        results = _demote_superseded(results, profile)
+        results = demote_superseded(results, profile)
 
     if extract_facts and results:
         results = _read_time_extract(query, results)
@@ -768,7 +768,7 @@ def search_memories_enriched(
     return results
 
 
-def _demote_superseded(results: list[dict[str, Any]], profile: str) -> list[dict[str, Any]]:
+def demote_superseded(results: list[dict[str, Any]], profile: str) -> list[dict[str, Any]]:
     """Push results contradicted by a newer memory to the bottom, and mark them.
 
     Deliberately fail-open: a supersession lookup that errors must never take

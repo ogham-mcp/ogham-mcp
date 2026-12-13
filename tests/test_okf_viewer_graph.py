@@ -1,5 +1,5 @@
 from ogham.okf.viewer.concepts import ViewerConcept
-from ogham.okf.viewer.graph import build_elements
+from ogham.okf.viewer.graph import build_graph
 
 
 def _concept(cid: str, **kw) -> ViewerConcept:
@@ -14,47 +14,35 @@ def _concept(cid: str, **kw) -> ViewerConcept:
 
 
 def test_nodes_use_palette_color() -> None:
-    concepts = [_concept("a", type="Decision"), _concept("b", type="Unknown Type")]
-    elements = build_elements(concepts)
-    by_id = {e["data"]["id"]: e for e in elements if "source" not in e["data"]}
-    assert by_id["a"]["data"]["color"] == "#D4A843"
-    assert by_id["b"]["data"]["color"] == "#94a3b8"
+    graph = build_graph([_concept("a", type="Decision"), _concept("b", type="Unknown Type")])
+    by_id = {n["id"]: n for n in graph["nodes"]}
+    assert by_id["a"]["color"] == "#D4A843"
+    assert by_id["b"]["color"] == "#94a3b8"
 
 
 def test_node_size_grows_with_body_capped_at_90() -> None:
     short = _concept("s", body="x" * 100)  # 30 + 0 = 30
     medium = _concept("m", body="x" * 4000)  # 30 + 20 = 50
     huge = _concept("h", body="x" * 50000)  # 30 + capped 60 = 90
-    elements = build_elements([short, medium, huge])
-    sizes = {e["data"]["id"]: e["data"]["size"] for e in elements if "source" not in e["data"]}
-    assert sizes == {"s": 30, "m": 50, "h": 90}
+    graph = build_graph([short, medium, huge])
+    assert {n["id"]: n["size"] for n in graph["nodes"]} == {"s": 30, "m": 50, "h": 90}
 
 
-def test_edges_only_emitted_between_existing_nodes() -> None:
-    concepts = [
-        _concept("a", links_to=["b", "ghost"]),
-        _concept("b"),
-    ]
-    elements = build_elements(concepts)
-    edges = [e for e in elements if "source" in e["data"]]
-    assert len(edges) == 1
-    assert edges[0]["data"]["source"] == "a"
-    assert edges[0]["data"]["target"] == "b"
+def test_links_only_between_existing_nodes() -> None:
+    graph = build_graph([_concept("a", links_to=["b", "ghost"]), _concept("b")])
+    assert graph["links"] == [{"source": "a", "target": "b"}]
 
 
-def test_edge_ids_are_stable_and_unique() -> None:
-    concepts = [
-        _concept("a", links_to=["b", "b"]),  # dedup same-target
-        _concept("b"),
-    ]
-    elements = build_elements(concepts)
-    edges = [e for e in elements if "source" in e["data"]]
-    assert len(edges) == 1
-    assert edges[0]["data"]["id"] == "a->b"
+def test_links_deduplicate_the_same_target_and_skip_self_links() -> None:
+    graph = build_graph([_concept("a", links_to=["b", "b", "a"]), _concept("b")])
+    assert graph["links"] == [{"source": "a", "target": "b"}]
 
 
 def test_tags_passed_through() -> None:
-    concepts = [_concept("a", tags=["project:demo", "type:decision"])]
-    elements = build_elements(concepts)
-    node = next(e for e in elements if "source" not in e["data"])
-    assert node["data"]["tags"] == ["project:demo", "type:decision"]
+    graph = build_graph([_concept("a", tags=["project:demo", "type:decision"])])
+    assert graph["nodes"][0]["tags"] == ["project:demo", "type:decision"]
+
+
+def test_body_is_carried_so_the_panel_can_show_it() -> None:
+    graph = build_graph([_concept("a", body="The decision and why.")])
+    assert graph["nodes"][0]["body"] == "The decision and why."

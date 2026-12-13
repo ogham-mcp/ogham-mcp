@@ -121,6 +121,10 @@ class _FakeQuery:
         self._log.append(("order", col))
         return self
 
+    def range(self, start, end):
+        # select_all pages with .range() until an empty page (TBU-332).
+        return _FakeQuery(self._rows[start : end + 1], self._log)
+
     def execute(self):
         return SimpleNamespace(data=self._rows)
 

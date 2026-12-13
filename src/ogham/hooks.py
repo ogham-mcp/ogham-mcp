@@ -1041,7 +1041,7 @@ def session_start(
 
     from ogham.database import hybrid_search_memories
     from ogham.embeddings import generate_embedding
-    from ogham.service import _demote_superseded
+    from ogham.service import demote_superseded
 
     project_name = os.path.basename(cwd)
     query = f"project context for {project_name}"
@@ -1076,7 +1076,7 @@ def session_start(
         )
         # `superseded_by` is only ever set here, not by the database call.
         # Fail-open, so the hook stays best-effort.
-        results = _demote_superseded(results, profile)
+        results = demote_superseded(results, profile)
     except Exception:
         logger.debug("session_start: search failed, returning empty")
         return ""
@@ -1279,7 +1279,7 @@ def post_compact(
 
     from ogham.database import hybrid_search_memories
     from ogham.embeddings import generate_embedding
-    from ogham.service import _demote_superseded
+    from ogham.service import demote_superseded
 
     project_name = os.path.basename(cwd)
     query = f"recent work and decisions for {project_name}"
@@ -1294,7 +1294,7 @@ def post_compact(
         )
         # `superseded_by` is only ever set here, not by the database call.
         # Fail-open, so the hook stays best-effort.
-        results = _demote_superseded(results, profile)
+        results = demote_superseded(results, profile)
     except Exception:
         logger.debug("post_compact: search failed, returning empty")
         return ""

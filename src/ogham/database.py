@@ -327,8 +327,9 @@ def list_recent_memories(
     limit: int = 10,
     source: str | None = None,
     tags: list[str] | None = None,
+    offset: int = 0,
 ) -> list[dict[str, Any]]:
-    return get_backend().list_recent_memories(profile, limit, source, tags)
+    return get_backend().list_recent_memories(profile, limit, source, tags, offset)
 
 
 def get_memory_stats(profile: str) -> dict[str, Any]:
@@ -503,6 +504,11 @@ def get_related_memories(
     return get_backend().get_related_memories(
         memory_id, depth, min_strength, relationship_types, limit
     )
+
+
+def list_relationships(profile: str) -> list[dict[str, Any]]:
+    """Every relationship whose source memory is in ``profile``, ordered by id."""
+    return get_backend().list_relationships(profile)
 
 
 def in_result_contradictions(profile: str, memory_ids: list[str]) -> list[dict[str, Any]]:

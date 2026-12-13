@@ -2,7 +2,7 @@
 
 Fails OPEN by design: an install that never ran the entity migrations must
 still produce a valid memories-only bundle rather than an exception. Same
-posture as _demote_superseded in service.py.
+posture as demote_superseded in service.py.
 """
 
 from unittest.mock import MagicMock, patch

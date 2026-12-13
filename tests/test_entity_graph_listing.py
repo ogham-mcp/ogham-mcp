@@ -192,6 +192,11 @@ class _FakeQuery:
         self._log.append(("in_", self._table, col, list(values)))
         return self
 
+    def range(self, start, end):
+        # select_all pages with .range() until an empty page (TBU-332).
+        self._rows = self._rows[start : end + 1]
+        return self
+
     def execute(self):
         return SimpleNamespace(data=self._rows)
 
@@ -269,12 +274,9 @@ def test_sb_list_edges_filters_to_current_by_default():
 def test_sb_list_edges_and_aliases_ask_for_an_order():
     """Mirror of the postgres ordering test -- see its docstring for why.
 
-    Supabase also orders aliases by entity_id ALONE, where postgres orders by
-    (entity_id, alias). Within an entity the two backends can therefore disagree
-    on alias order. Harmless today because aliases land in a YAML list nothing
-    compares across backends, but it is a real cross-backend divergence in a
-    Protocol whose whole point is behavioural parity -- noted rather than
-    silently accepted.
+    Aliases are ordered by (entity_id, alias) on both backends. Supabase used
+    to order by entity_id alone, so alias order within an entity could differ
+    from postgres; paging (TBU-332) needs a total order, which closed that gap.
     """
     graph, client = _sb({"entity_edges": []})
     graph.list_edges("work")
@@ -283,6 +285,7 @@ def test_sb_list_edges_and_aliases_ask_for_an_order():
     graph, client = _sb({"entity_aliases": []})
     graph.list_aliases("work")
     assert ("order", "entity_aliases", "entity_id") in client.log
+    assert ("order", "entity_aliases", "alias") in client.log
 
 
 def test_sb_list_edges_can_include_history():

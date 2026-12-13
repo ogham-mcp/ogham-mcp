@@ -8,6 +8,7 @@ from postgrest import SyncPostgrestClient
 
 from ogham.config import settings
 from ogham.retry import with_retry
+from ogham.supabase.paging import select_all
 
 logger = logging.getLogger(__name__)
 
@@ -268,6 +269,7 @@ class SupabaseBackend:
         limit: int = 10,
         source: str | None = None,
         tags: list[str] | None = None,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         query = (
             self._get_client()
@@ -283,7 +285,12 @@ class SupabaseBackend:
             query = query.eq("source", source)
         if tags:
             query = query.overlaps("tags", tags)
-        result = query.order("created_at", desc=True).limit(limit).execute()
+        result = (
+            query.order("created_at", desc=True)
+            .order("id", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
         return _rows(result.data)
 
     @with_retry(max_attempts=2, base_delay=0.3)
@@ -323,7 +330,10 @@ class SupabaseBackend:
             result = query.order("created_at").order("id").limit(batch).execute()
             page = _rows(result.data)
             rows.extend(page)
-            if len(page) < batch:
+            # Stop on an empty page, not a short one: a project can set
+            # PostgREST max-rows below ``batch``, and then every page is
+            # short (TBU-332).
+            if not page:
                 break
             last_row = page[-1]
             last_created_at = str(last_row["created_at"])
@@ -344,7 +354,10 @@ class SupabaseBackend:
             result = query.order("id").limit(batch).execute()
             page = _rows(result.data)
             rows.extend(page)
-            if len(page) < batch:
+            # Stop on an empty page, not a short one: a project can set
+            # PostgREST max-rows below ``batch``, and then every page is
+            # short (TBU-332).
+            if not page:
                 break
             last_id = str(page[-1]["id"])
         return rows
@@ -570,6 +583,39 @@ class SupabaseBackend:
         result = self._get_client().rpc("get_related_memories", params).execute()
         return _rows(result.data)
 
+    @with_retry(max_attempts=2, base_delay=0.3)
+    def list_relationships(self, profile: str) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        batch = 1000
+        last_id: int | None = None
+        while True:
+            # memory_relationships has no profile column, so filter on the
+            # source memory through an inner embed. The FK hint is needed
+            # because the table references memories twice.
+            query = (
+                self._get_client()
+                .from_("memory_relationships")
+                .select(
+                    "id, source_id, target_id, relationship, strength,"
+                    " src:memories!source_id!inner(profile)"
+                )
+                .eq("src.profile", profile)
+            )
+            if last_id is not None:
+                query = query.gt("id", last_id)
+            result = query.order("id").limit(batch).execute()
+            page = _rows(result.data)
+            # Stop on an empty page, not a short one: PostgREST caps every
+            # response at the project's max-rows setting, which may be below
+            # the batch, and then every page is short.
+            if not page:
+                break
+            for row in page:
+                row.pop("src", None)
+            rows.extend(page)
+            last_id = page[-1]["id"]
+        return rows
+
     def spread_entity_activation(
         self,
         entity_tags: list[str],
@@ -721,18 +767,21 @@ class SupabaseBackend:
     def wiki_topic_list_all(self, profile: str) -> list[dict[str, Any]]:
         # Direct PostgREST table read -- the exporter wants the full row,
         # which neither list_stale nor list_fresh_for_drift returns.
-        result = (
-            self._get_client()
-            .table("topic_summaries")
-            .select(
-                "id,profile_id,topic_key,content,source_count,model_used,"
-                "version,status,source_hash,updated_at"
+        # topic_key is unique per profile, so the order is total (TBU-332).
+        return _rows(
+            select_all(
+                lambda: (
+                    self._get_client()
+                    .table("topic_summaries")
+                    .select(
+                        "id,profile_id,topic_key,content,source_count,model_used,"
+                        "version,status,source_hash,updated_at"
+                    )
+                    .eq("profile_id", profile)
+                    .order("topic_key")
+                )
             )
-            .eq("profile_id", profile)
-            .order("topic_key")
-            .execute()
         )
-        return _rows(result.data)
 
     @with_retry(max_attempts=2, base_delay=0.3)
     def wiki_recompute_get_source_ids(self, profile: str, tag: str) -> list[str]:
@@ -986,16 +1035,19 @@ class SupabaseBackend:
         sort is load-bearing -- an unchanged profile must export byte-identical
         MENTIONS lists twice running.
         """
-        result = (
-            self._get_client()
-            .table("memory_entities")
-            .select("memory_id,entity_id")
-            .eq("profile", profile)
-            .order("memory_id")
-            .order("entity_id")
-            .execute()
+        # (memory_id, entity_id) is the primary key, so the order is total
+        # and offset paging is safe (TBU-332).
+        rows = select_all(
+            lambda: (
+                self._get_client()
+                .table("memory_entities")
+                .select("memory_id,entity_id")
+                .eq("profile", profile)
+                .order("memory_id")
+                .order("entity_id")
+            )
         )
         out: dict[str, list[int]] = {}
-        for row in _rows(result.data):
+        for row in _rows(rows):
             out.setdefault(str(row["memory_id"]), []).append(int(row["entity_id"]))
         return out

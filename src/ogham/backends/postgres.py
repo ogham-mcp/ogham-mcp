@@ -974,9 +974,10 @@ class PostgresBackend:
         limit: int = 10,
         source: str | None = None,
         tags: list[str] | None = None,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         where = ["profile = %(profile)s", "(expires_at IS NULL OR expires_at > now())"]
-        params: dict[str, Any] = {"profile": profile, "limit": limit}
+        params: dict[str, Any] = {"profile": profile, "limit": limit, "offset": offset}
         if source:
             where.append("source = %(source)s")
             params["source"] = source
@@ -987,7 +988,7 @@ class PostgresBackend:
         sql = (
             f"SELECT {_COLUMNS} FROM memories"
             f" WHERE {' AND '.join(where)}"
-            " ORDER BY created_at DESC LIMIT %(limit)s"
+            " ORDER BY created_at DESC, id DESC LIMIT %(limit)s OFFSET %(offset)s"
         )
         return self._execute(sql, params)
 
@@ -1320,6 +1321,27 @@ class PostgresBackend:
                 "limit": limit,
             },
         )
+
+    @with_retry(max_attempts=2, base_delay=0.3)
+    def list_relationships(self, profile: str) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        batch = 1000
+        last_id = 0
+        while True:
+            page = self._execute(
+                "SELECT r.id, r.source_id, r.target_id, r.relationship, r.strength"
+                " FROM memory_relationships r"
+                " JOIN memories m ON m.id = r.source_id"
+                " WHERE m.profile = %(profile)s AND r.id > %(last_id)s"
+                " ORDER BY r.id LIMIT %(batch)s",
+                {"profile": profile, "last_id": last_id, "batch": batch},
+            )
+            # Stop on an empty page, as the Supabase backend must.
+            if not page:
+                break
+            rows.extend(page)
+            last_id = page[-1]["id"]
+        return rows
 
     # ========================================================================
     # Wiki Tier 1 (v0.12) — call into the migration 031 functions via psycopg

@@ -48,7 +48,7 @@ def _fetch_graph(
 ) -> tuple[list["Entity"], list["EntityEdge"], dict[int, list[str]], dict[str, list[int]]]:
     """Read the whole entity graph for ``profile``, for the OKF bundle writer.
 
-    Fails OPEN, matching ``_demote_superseded`` in service.py: an install that
+    Fails OPEN, matching ``demote_superseded`` in service.py: an install that
     never ran the entity migrations (pre-036), or a backend whose entity-graph
     reads fail, must still get a valid memories-only
     bundle. The graph layer is additive to the bundle -- refusing to export
@@ -90,7 +90,7 @@ def _mark_superseded(memories: list[dict[str, Any]], profile: str) -> list[dict[
 
     There is no ``superseded_by`` column: supersession is derived from
     ``contradicts`` edges, oriented stale -> newer by created_at (migration 047,
-    TBU-207), exactly as search does in ``service._demote_superseded``. The same
+    TBU-207), exactly as search does in ``service.demote_superseded``. The same
     ``find_superseded`` rule picks the newest corrector when there are several.
 
     Fails OPEN, like ``_fetch_graph``: an install without 047, or a backend that

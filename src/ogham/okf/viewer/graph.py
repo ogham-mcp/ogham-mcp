@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from ogham.okf.viewer.concepts import ViewerConcept
 
 _TYPE_PALETTE = {
@@ -16,28 +18,31 @@ _MAX_SIZE_BONUS = 60
 _BODY_DIVISOR = 200
 
 
-def build_elements(concepts: list[ViewerConcept]) -> list[dict]:
+def build_graph(concepts: list[ViewerConcept]) -> dict[str, list[dict[str, Any]]]:
+    """force-graph data for a bundle: ``{"nodes": [...], "links": [...]}``.
+
+    Links are kept only when both ends are concepts in the bundle, once per
+    target, and never from a concept to itself.
+    """
     ids = {c.id for c in concepts}
-    nodes: list[dict] = []
-    for c in concepts:
-        nodes.append(
-            {
-                "data": {
-                    "id": c.id,
-                    "label": c.title or c.id,
-                    "type": c.type,
-                    "tags": list(c.tags),
-                    "color": _TYPE_PALETTE.get(c.type, _DEFAULT_COLOR),
-                    "size": _MIN_SIZE + min(_MAX_SIZE_BONUS, len(c.body) // _BODY_DIVISOR),
-                }
-            }
-        )
-    edges: list[dict] = []
+    nodes = [
+        {
+            "id": c.id,
+            "label": c.title or c.id,
+            "type": c.type,
+            "tags": list(c.tags),
+            "body": c.body,
+            "color": _TYPE_PALETTE.get(c.type, _DEFAULT_COLOR),
+            "size": _MIN_SIZE + min(_MAX_SIZE_BONUS, len(c.body) // _BODY_DIVISOR),
+        }
+        for c in concepts
+    ]
+    links: list[dict[str, Any]] = []
     for c in concepts:
         seen: set[str] = set()
         for target in c.links_to:
             if target == c.id or target in seen or target not in ids:
                 continue
             seen.add(target)
-            edges.append({"data": {"id": f"{c.id}->{target}", "source": c.id, "target": target}})
-    return nodes + edges
+            links.append({"source": c.id, "target": target})
+    return {"nodes": nodes, "links": links}
