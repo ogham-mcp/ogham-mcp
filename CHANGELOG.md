@@ -9,40 +9,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 
 - **The dashboard is now a knowledge graph.** `ogham dashboard` opens on a
-  full-window graph of the memories. The sources and recent memories of the
-  dashboard's profile sit over it in windows that fold away, and the previous
-  page, with its figures, stays at `/overview`. Every memory is a dot and every
-  relationship a line, laid out by force so that strongly linked memories
-  cluster. Hover a memory to light up its neighbours, click it to read its
-  text (rendered as Markdown), tags and links in a side panel, and from there show only its
-  neighbourhood out to 1, 2 or 3 hops. A slider hides links below a chosen
-  strength, `contradicts` links are drawn in red, and a search box finds
-  memories by first line or tag. The graph opens on the dashboard's own profile;
-  the Profiles window adds the others, each in its own colour, and switches them off and on.
-  Above 2,000 memories the page shows the best-connected ones and says so
-  (`/api/graph?max_nodes=` raises the cap, up to 10,000).
+  full-window graph of the memories, and the previous page, with its figures,
+  stays at `/overview`. Every memory is a dot and every relationship a line,
+  laid out by force so that strongly linked memories cluster. Hover a memory
+  to light up its neighbours, or click it to keep them lit. A slider hides
+  links below a chosen strength, `contradicts` links are drawn in red, and a
+  search box finds memories by first line or tag as you type. The graph opens
+  on the dashboard's own profile; the Profiles window adds the others, each
+  in its own colour, and switches them off and on. Above 2,000 memories the
+  page shows the best-connected ones and says so (`/api/graph?max_nodes=`
+  raises the cap, up to 10,000). Memories drift gently once the layout
+  settles; a checkbox turns that off, and it is off under "reduce motion" and
+  above 1,500 memories.
   [force-graph](https://github.com/vasturiano/force-graph) 1.52.1 (MIT) is
   vendored inside the wheel, so the page makes no third-party request; its
   licence is at `ogham/dashboard_graph/assets/force-graph.LICENSE.txt`.
-  The search box filters as you type. Ticking "Hybrid search" opens a window
-  that runs Ogham's hybrid search over the profiles shown. Like `ogham search`, it
-  embeds the query (one request to the embedding provider) and only reads: it records
-  no access, strengthens no link and writes no audit event. Recent memories load a batch
-  at a time as the window is scrolled. "Colour by" tints memories by confidence or importance. A timeline slider hides memories created after a chosen day, and
-  Play grows the graph from its first day to its last. "Show entities" adds
-  the entities that two or more memories mention. A selected memory lists
-  the topic summaries that cite it, and an Activity window shows the audit
-  log.
-  Memories drift gently once the layout settles; a checkbox turns that off,
-  and it is off under "reduce motion" and above 1,500 memories.
-  New routes, unauthenticated like the existing ones: `/api/graph`,
-  `/api/graph/recent`, `/api/graph/search`, `/api/graph/entities`, `/api/graph/memory/{id}` and
-  `/api/graph/memory/{id}/summaries`. They read the dashboard's own profile unless
-  a request names others. `/api/graph/search` and `/api/graph/entities` are `POST`
-  with a JSON body, so another web page open in the same browser cannot fire them.
+  New route, unauthenticated like the existing ones: `/api/graph`. It reads
+  the dashboard's own profile unless the request names others.
+- **Hybrid search on the dashboard.** A window under the graph runs Ogham's
+  hybrid search over the profiles shown, lights up the matches and lists them
+  best first. Like `ogham search`, it embeds the query (one request to the
+  embedding provider) and only reads: it records no access, strengthens no
+  link and writes no audit event. New route `POST /api/graph/search`, with a
+  JSON body, so that another web page open in the same browser cannot fire it.
+- **Entities on the dashboard graph.** "Show entities" adds the entities that
+  two or more memories on the page mention, drawn as hollow diamonds and
+  linked to those memories and to each other. New route
+  `POST /api/graph/entities`, which takes the ids of the memories on the page.
+- **A memory panel, windows and a timeline on the dashboard.** Click a memory
+  to read its text (rendered as Markdown), tags and connections in a side
+  panel, with the topic summaries that cite it, and from there show only its
+  neighbourhood out to 1, 2 or 3 hops. Windows show the sources, the recent
+  memories (loaded a batch at a time as the window is scrolled) and the audit
+  log of the dashboard's profile. "Colour by" tints memories by confidence or
+  importance. A timeline slider hides memories created after a chosen day,
+  and Play grows the graph from its first day to its last. The loading screen
+  has a progress bar and shows tips. New routes: `/api/graph/recent`,
+  `/api/graph/memory/{id}` and `/api/graph/memory/{id}/summaries`.
 - **`list_relationships(profile)` on both backends.** Returns every
-  relationship whose source memory is in the profile, read in pages of 1,000.
-  It backs the graph page; no migration is needed.
+  relationship whose source memory is in the profile, read in pages of 1,000
+  until a page comes back empty. It backs the graph page; no migration is
+  needed.
 
 ## [0.22.1] - 2026-12-10 -- `uvx ogham-mcp` starts again
 
