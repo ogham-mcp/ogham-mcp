@@ -17,16 +17,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   text (rendered as Markdown), tags and links in a side panel, and from there show only its
   neighbourhood out to 1, 2 or 3 hops. A slider hides links below a chosen
   strength, `contradicts` links are drawn in red, and a search box finds
-  memories by first line or tag. The graph shows every profile together, each in its
-  own colour, and the legend switches profiles off and on.
+  memories by first line or tag. The graph opens on the dashboard's own profile;
+  the Profiles window adds the others, each in its own colour, and switches them off and on.
   Above 2,000 memories the page shows the best-connected ones and says so
   (`/api/graph?max_nodes=` raises the cap, up to 10,000).
   [force-graph](https://github.com/vasturiano/force-graph) 1.52.1 (MIT) is
   vendored inside the wheel, so the page makes no third-party request; its
   licence is at `ogham/dashboard_graph/assets/force-graph.LICENSE.txt`.
   The search box filters as you type. Ticking "Hybrid search" opens a window
-  that runs Ogham's hybrid search over the profiles shown, which embeds the
-  query and records an access on each result. Recent memories load a batch
+  that runs Ogham's hybrid search over the profiles shown. Like `ogham search`, it
+  embeds the query (one request to the embedding provider) and only reads: it records
+  no access, strengthens no link and writes no audit event. Recent memories load a batch
   at a time as the window is scrolled. "Colour by" tints memories by confidence or importance. A timeline slider hides memories created after a chosen day, and
   Play grows the graph from its first day to its last. "Show entities" adds
   the entities that two or more memories mention. A selected memory lists
@@ -36,8 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   and it is off under "reduce motion" and above 1,500 memories.
   New routes, unauthenticated like the existing ones: `/api/graph`,
   `/api/graph/recent`, `/api/graph/search`, `/api/graph/entities`, `/api/graph/memory/{id}` and
-  `/api/graph/memory/{id}/summaries`. Unlike the other routes, which read only the
-  dashboard's own profile, these read every profile.
+  `/api/graph/memory/{id}/summaries`. They read the dashboard's own profile unless
+  a request names others. `/api/graph/search` and `/api/graph/entities` are `POST`
+  with a JSON body, so another web page open in the same browser cannot fire them.
 - **`list_relationships(profile)` on both backends.** Returns every
   relationship whose source memory is in the profile, read in pages of 1,000.
   It backs the graph page; no migration is needed.

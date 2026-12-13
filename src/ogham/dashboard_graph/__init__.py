@@ -393,15 +393,28 @@ def search_graph(
 ) -> list[dict[str, Any]]:
     """Hybrid search (meaning and keywords) over ``profiles``, best match first.
 
-    Runs Ogham's full search pipeline, the one the ``hybrid_search`` tool
-    uses: it embeds the query with the configured provider and records an
-    access on each memory returned.
+    Read-only, like ``ogham search``: it embeds the query with the configured
+    provider and runs the hybrid search function, and nothing else. It records
+    no access, opens no editing window, strengthens no link and writes no
+    audit event, so looking at the dashboard does not change what it shows.
+    The MCP ``hybrid_search`` tool does all of those and may rerank, so its
+    order can differ.
     """
-    from ogham.service import search_memories_enriched
+    from ogham.database import hybrid_search_memories
+    from ogham.embeddings import generate_embedding
+    from ogham.service import _demote_superseded
 
-    results = search_memories_enriched(
-        query=query, profile=profile, limit=limit, profiles=profiles or None
+    results = hybrid_search_memories(
+        query_text=query,
+        query_embedding=generate_embedding(query),
+        profile=profile,
+        limit=limit,
+        profiles=profiles or None,
     )
+    # A memory contradicted by a newer one goes to the bottom, as in the CLI.
+    # The lookup is per profile and reads only.
+    for name in dict.fromkeys(str(row.get("profile") or profile) for row in results):
+        results = _demote_superseded(results, name)
     return [
         {
             "id": str(row["id"]),

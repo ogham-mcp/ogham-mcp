@@ -1335,9 +1335,10 @@ class PostgresBackend:
                 " ORDER BY r.id LIMIT %(batch)s",
                 {"profile": profile, "last_id": last_id, "batch": batch},
             )
-            rows.extend(page)
-            if len(page) < batch:
+            # Stop on an empty page, as the Supabase backend must.
+            if not page:
                 break
+            rows.extend(page)
             last_id = page[-1]["id"]
         return rows
 

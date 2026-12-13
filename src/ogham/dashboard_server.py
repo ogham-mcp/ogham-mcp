@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from ogham.database import (
     get_all_memories_full,
@@ -18,6 +19,27 @@ from ogham.database import (
     list_recent_memories,
     query_audit_log,
 )
+
+
+class GraphSearchRequest(BaseModel):
+    """Body of POST /api/graph/search."""
+
+    q: str = Field(min_length=1, max_length=500)
+    profiles: list[str] | None = None
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class GraphEntitiesRequest(BaseModel):
+    """Body of POST /api/graph/entities: the memories the page is showing."""
+
+    profiles: list[str] | None = None
+    memory_ids: list[str] = Field(default_factory=list, max_length=10000)
+    max_entities: int | None = Field(default=None, ge=1)
+
+
+def _split(names: str | None) -> list[str] | None:
+    """Comma-separated profile names of a query string, or None when absent."""
+    return None if names is None else names.split(",")
 
 
 def create_app(profile: str = "default") -> FastAPI:
@@ -52,19 +74,20 @@ def create_app(profile: str = "default") -> FastAPI:
             json.loads(json.dumps(get_all_memories_full(profile=profile), default=str))
         )
 
-    def _graph_profiles(requested: str | None) -> tuple[list[dict[str, Any]], list[str]]:
+    def _graph_profiles(requested: list[str] | None) -> tuple[list[dict[str, Any]], list[str]]:
         """Profiles the graph may show, and the ones asked for.
 
-        Every profile is shown unless the request names the ones it wants,
-        which must exist.
+        Only the dashboard's own profile is shown unless the request names the
+        ones it wants, which must exist. Reading every profile by default is
+        too slow on a database with many of them.
         """
         from ogham.dashboard_graph import profile_choices
 
         choices = profile_choices(profile)
-        known = [choice["name"] for choice in choices]
         if requested is None:
-            return choices, known
-        wanted = [name for name in dict.fromkeys(requested.split(",")) if name]
+            return choices, [profile]
+        known = [choice["name"] for choice in choices]
+        wanted = [name for name in dict.fromkeys(requested) if name]
         unknown = [name for name in wanted if name not in known]
         if unknown:
             raise HTTPException(status_code=404, detail=f"Unknown profile: {unknown[0]}")
@@ -77,7 +100,7 @@ def create_app(profile: str = "default") -> FastAPI:
     ) -> Any:
         from ogham.dashboard_graph import DEFAULT_MAX_NODES, MAX_NODES_LIMIT, build_graph
 
-        choices, wanted = _graph_profiles(profiles)
+        choices, wanted = _graph_profiles(_split(profiles))
         graph = build_graph(wanted, min(max_nodes or DEFAULT_MAX_NODES, MAX_NODES_LIMIT))
         graph["profiles"] = choices
         graph["shown"] = wanted
@@ -92,42 +115,32 @@ def create_app(profile: str = "default") -> FastAPI:
 
         return JSONResponse(recent_memories(profile, offset, limit))
 
-    @app.get("/api/graph/search")
-    def api_graph_search(
-        q: str = Query(min_length=1, max_length=500),
-        profiles: str | None = Query(default=None),
-        limit: int = Query(default=20, ge=1, le=50),
-    ) -> Any:
+    # Search and entities are POST with a JSON body. Search embeds the query,
+    # which costs a provider request, so it must not be something another web
+    # page open in the same browser can fire: a cross-site form or image
+    # cannot send application/json. Entities is POST because the ids of the
+    # memories on the page do not fit in a URL. Neither route writes anything.
+    @app.post("/api/graph/search")
+    def api_graph_search(body: GraphSearchRequest) -> Any:
         from ogham.dashboard_graph import search_graph
 
-        _, wanted = _graph_profiles(profiles)
+        _, wanted = _graph_profiles(body.profiles)
         if not wanted:
             return JSONResponse([])
-        return JSONResponse(search_graph(q, profile, wanted, limit))
+        return JSONResponse(search_graph(body.q, profile, wanted, body.limit))
 
-    @app.get("/api/graph/entities")
-    def api_graph_entities(
-        profiles: str | None = Query(default=None),
-        max_nodes: int | None = Query(default=None, ge=1),
-        max_entities: int | None = Query(default=None, ge=1),
-    ) -> Any:
-        from ogham.dashboard_graph import (
-            DEFAULT_MAX_ENTITIES,
-            DEFAULT_MAX_NODES,
-            MAX_ENTITIES_LIMIT,
-            MAX_NODES_LIMIT,
-            build_entities,
-            build_graph,
-        )
+    @app.post("/api/graph/entities")
+    def api_graph_entities(body: GraphEntitiesRequest) -> Any:
+        from ogham.dashboard_graph import DEFAULT_MAX_ENTITIES, MAX_ENTITIES_LIMIT, build_entities
 
-        _, wanted = _graph_profiles(profiles)
-        # Mentions are kept only for the memories the graph itself shows.
-        shown = build_graph(wanted, min(max_nodes or DEFAULT_MAX_NODES, MAX_NODES_LIMIT))
+        _, wanted = _graph_profiles(body.profiles)
+        # Mentions are kept only for the memories the page shows, which it
+        # names itself, so the graph is not built a second time here.
         return JSONResponse(
             build_entities(
                 wanted,
-                {node["id"] for node in shown["nodes"]},
-                min(max_entities or DEFAULT_MAX_ENTITIES, MAX_ENTITIES_LIMIT),
+                set(body.memory_ids),
+                min(body.max_entities or DEFAULT_MAX_ENTITIES, MAX_ENTITIES_LIMIT),
             )
         )
 
@@ -138,7 +151,7 @@ def create_app(profile: str = "default") -> FastAPI:
     ) -> Any:
         from ogham.dashboard_graph import memory_summaries
 
-        _, wanted = _graph_profiles(memory_profile)
+        _, wanted = _graph_profiles(_split(memory_profile))
         if not wanted or get_memory_by_id(memory_id, wanted[0]) is None:
             raise HTTPException(status_code=404, detail="Memory not found")
         return JSONResponse(memory_summaries(memory_id))
@@ -148,7 +161,7 @@ def create_app(profile: str = "default") -> FastAPI:
         memory_id: str,
         memory_profile: str | None = Query(default=None, alias="profile"),
     ) -> Any:
-        _, wanted = _graph_profiles(memory_profile)
+        _, wanted = _graph_profiles(_split(memory_profile))
         memory = get_memory_by_id(memory_id, wanted[0]) if wanted else None
         if memory is None:
             raise HTTPException(status_code=404, detail="Memory not found")

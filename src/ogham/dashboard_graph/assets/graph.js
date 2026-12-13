@@ -248,6 +248,13 @@
 
   const json = (url) =>
     fetch(url).then((response) => (response.ok ? response.json() : Promise.reject(response.status)));
+  // Search and entities take a JSON body, which no other web page can send here.
+  const post = (url, body) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((response) => (response.ok ? response.json() : Promise.reject(response.status)));
   const text = (tag, className, value) =>
     Object.assign(document.createElement(tag), { className, textContent: value });
   const failed = (id) => () =>
@@ -877,10 +884,7 @@
     $("search-status").textContent = "Searching";
     $("search-results").replaceChildren();
     const shown = state.profiles.map((p) => p.name).filter((name) => state.shown.has(name));
-    const url = "/api/graph/search?q=" + encodeURIComponent(query) +
-      "&profiles=" + shown.map(encodeURIComponent).join(",");
-    fetch(url)
-      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+    post("/api/graph/search", { q: query, profiles: shown })
       .then((results) => {
         if (!$("hybrid").checked || question !== query) return;
         state.matches = new Set(results.map((r) => r.id).filter((id) => state.nodes.has(id)));
@@ -1017,8 +1021,8 @@
     const shown = state.profiles.map((p) => p.name).filter((name) => state.shown.has(name));
     const count = $("entities-count");
     count.hidden = true;
-    return fetch("/api/graph/entities?profiles=" + shown.map(encodeURIComponent).join(","))
-      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+    // The page names the memories it shows, so the server need not work them out again.
+    return post("/api/graph/entities", { profiles: shown, memory_ids: [...state.nodes.keys()] })
       .then((data) => {
         if (!$("entities").checked) return;
         const known = state.entities;

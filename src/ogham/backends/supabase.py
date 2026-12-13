@@ -592,11 +592,14 @@ class SupabaseBackend:
                 query = query.gt("id", last_id)
             result = query.order("id").limit(batch).execute()
             page = _rows(result.data)
+            # Stop on an empty page, not a short one: PostgREST caps every
+            # response at the project's max-rows setting, which may be below
+            # the batch, and then every page is short.
+            if not page:
+                break
             for row in page:
                 row.pop("src", None)
             rows.extend(page)
-            if len(page) < batch:
-                break
             last_id = page[-1]["id"]
         return rows
 

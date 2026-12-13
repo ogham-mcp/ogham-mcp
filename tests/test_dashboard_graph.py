@@ -129,12 +129,22 @@ def client(backend):
     return TestClient(create_app(profile="work"))
 
 
-def test_graph_api_shows_every_profile_by_default(client):
+def test_graph_api_shows_only_the_dashboard_profile_by_default(client, backend):
     data = client.get("/api/graph").json()
 
-    # The dashboard's own profile comes first, then the others by name.
-    assert data["shown"] == ["work", "archive", "home"]
+    assert data["shown"] == ["work"]
+    assert {n["profile"] for n in data["nodes"]} == {"work"}
+    assert len(data["nodes"]) == 3
+    # The other profiles are offered, the dashboard's own first, but not read.
     assert [p["name"] for p in data["profiles"]] == ["work", "archive", "home"]
+    backend.get_all_memories_full.assert_called_once_with("work")
+    backend.list_relationships.assert_called_once_with("work")
+
+
+def test_graph_api_shows_other_profiles_when_named(client):
+    data = client.get("/api/graph", params={"profiles": "work,home,archive"}).json()
+
+    assert data["shown"] == ["work", "home", "archive"]
     assert len(data["nodes"]) == 4
 
 
@@ -222,30 +232,132 @@ def test_entities_over_the_cap_keep_the_most_mentioned(entity_graph):
     assert (data["total"], data["truncated"], data["edges"]) == (2, True, [])
 
 
-def test_entities_api_limits_mentions_to_memories_in_the_graph(client, entity_graph):
-    data = client.get("/api/graph/entities", params={"profiles": "work"}).json()
+def test_entities_api_limits_mentions_to_the_memories_the_page_names(client, entity_graph):
+    body = {"profiles": ["work"], "memory_ids": [A, B, C]}
+    data = client.post("/api/graph/entities", json=body).json()
 
     assert {e["name"] for e in data["entities"]} == {"Postgres", "Redis"}
     assert all("gone" not in e["memories"] for e in data["entities"])
 
+    # Only A and B are on the page: Postgres and Redis are still shared, but
+    # the mention by C is not counted.
+    fewer = client.post("/api/graph/entities", json=dict(body, memory_ids=[A, B])).json()
+    assert {e["name"]: len(e["memories"]) for e in fewer["entities"]} == {"Postgres": 2, "Redis": 2}
+    assert client.post("/api/graph/entities", json={"profiles": ["nope"]}).status_code == 404
+    assert client.get("/api/graph/entities").status_code == 405
 
-def test_search_api_runs_hybrid_search_over_the_named_profiles(client):
-    hits = [
-        {"id": B, "profile": "work", "content": "# Second\nbody"},
-        {"id": A, "content": "first"},
-    ]
-    with patch("ogham.service.search_memories_enriched", return_value=hits) as search:
-        resp = client.get("/api/graph/search", params={"q": "why uuid", "profiles": "work,home"})
+
+def test_a_page_load_with_entities_builds_the_graph_once(client, backend, entity_graph):
+    import ogham.dashboard_graph as graph_module
+
+    with patch.object(graph_module, "build_graph", wraps=graph_module.build_graph) as build:
+        shown = client.get("/api/graph").json()
+        ids = [node["id"] for node in shown["nodes"]]
+        resp = client.post("/api/graph/entities", json={"profiles": ["work"], "memory_ids": ids})
+
+    assert resp.status_code == 200
+    assert build.call_count == 1
+    backend.get_all_memories_full.assert_called_once_with("work")
+    backend.list_relationships.assert_called_once_with("work")
+
+
+HITS = [
+    {"id": B, "profile": "work", "content": "# Second\nbody"},
+    {"id": A, "content": "first"},
+]
+
+# Everything the search route may call on the backend. All of it reads.
+SEARCH_READS = {
+    "list_profiles",
+    "hybrid_search_memories",
+    "in_result_contradictions",
+    "gap_out_of_result_contradictions",
+    "get_memory_by_id",
+}
+
+
+@pytest.fixture
+def searchable(backend):
+    backend.hybrid_search_memories.return_value = [dict(hit) for hit in HITS]
+    backend.in_result_contradictions.return_value = []
+    backend.gap_out_of_result_contradictions.return_value = {"pairs": []}
+    with patch("ogham.embeddings.generate_embedding", return_value=[0.1, 0.2]) as embed:
+        yield embed
+
+
+def test_search_api_runs_hybrid_search_over_the_named_profiles(client, backend, searchable):
+    resp = client.post("/api/graph/search", json={"q": "why uuid", "profiles": ["work", "home"]})
 
     assert resp.json() == [
         {"id": B, "profile": "work", "label": "Second"},
         {"id": A, "profile": None, "label": "first"},
     ]
-    search.assert_called_once_with(
-        query="why uuid", profile="work", limit=20, profiles=["work", "home"]
+    searchable.assert_called_once_with("why uuid")
+    args, kwargs = backend.hybrid_search_memories.call_args
+    # query_text, query_embedding, profile, limit, tags, source, profiles
+    assert args == ("why uuid", [0.1, 0.2], "work", 20, None, None, ["work", "home"])
+    assert client.post("/api/graph/search", json={"q": ""}).status_code == 422
+    unknown = client.post("/api/graph/search", json={"q": "x", "profiles": ["nope"]})
+    assert unknown.status_code == 404
+
+
+def test_search_api_defaults_to_the_dashboard_profile(client, backend, searchable):
+    client.post("/api/graph/search", json={"q": "x"})
+
+    assert backend.hybrid_search_memories.call_args.args[6] == ["work"]
+
+
+def test_search_records_no_access_and_changes_no_relationship(client, backend, searchable):
+    writers = (
+        "ogham.service.record_access",
+        "ogham.service.emit_audit_event",
+        "ogham.service.search_memories_enriched",
+        "ogham.database.record_access",
+        "ogham.database.emit_audit_event",
     )
-    assert client.get("/api/graph/search", params={"q": ""}).status_code == 422
-    assert client.get("/api/graph/search", params={"q": "x", "profiles": "nope"}).status_code == 404
+    patches = [patch(target) for target in writers]
+    mocks = [p.start() for p in patches]
+    try:
+        resp = client.post("/api/graph/search", json={"q": "why uuid", "profiles": ["work"]})
+    finally:
+        for p in patches:
+            p.stop()
+
+    assert resp.status_code == 200 and len(resp.json()) == 2
+    for mock in mocks:
+        mock.assert_not_called()
+    # The backend is asked only to read: no access is recorded, no editing
+    # window is opened, and no relationship is created or strengthened.
+    called = {call[0].split(".")[0] for call in backend.method_calls}
+    assert called <= SEARCH_READS, called - SEARCH_READS
+
+
+def test_search_puts_a_superseded_memory_last(client, backend, searchable):
+    backend.in_result_contradictions.return_value = [
+        {"stale_id": B, "newer_id": A, "strength": 1.0}
+    ]
+    backend.hybrid_search_memories.return_value = [
+        {"id": B, "profile": "work", "content": "old", "created_at": "2026-01-01T00:00:00"},
+        {"id": A, "profile": "work", "content": "new", "created_at": "2026-02-01T00:00:00"},
+    ]
+
+    resp = client.post("/api/graph/search", json={"q": "x"})
+
+    assert [hit["id"] for hit in resp.json()] == [A, B]
+
+
+def test_search_cannot_be_fired_by_another_web_page(client, backend, searchable):
+    # An image tag or a link sends a GET; an HTML form sends a POST, but never
+    # as application/json. None of them may reach the embedding provider.
+    assert client.get("/api/graph/search", params={"q": "x"}).status_code == 405
+    assert client.post("/api/graph/search", params={"q": "x"}).status_code == 422
+    assert client.post("/api/graph/search", data={"q": "x"}).status_code == 422
+    as_text = client.post(
+        "/api/graph/search", content='{"q": "x"}', headers={"Content-Type": "text/plain"}
+    )
+    assert as_text.status_code == 422
+    searchable.assert_not_called()
+    backend.hybrid_search_memories.assert_not_called()
 
 
 def test_summaries_api_lists_the_summaries_that_cite_a_memory(client):
@@ -384,12 +496,15 @@ class _Query:
 
 def test_supabase_list_relationships_filters_on_the_source_profile_and_pages():
     log: list[dict[str, Any]] = []
-    pages = [[dict(r, src={"profile": "work"}) for r in _rows(1, 1000)], _rows(1001, 2)]
+    pages = [[dict(r, src={"profile": "work"}) for r in _rows(1, 1000)], _rows(1001, 2), []]
     backend = SupabaseBackend()
     with patch.object(backend, "_get_client", return_value=_Query(log, pages)):
         rows = backend.list_relationships("work")
 
     assert len(rows) == 1002
+    # A short page does not end the paging; only an empty one does.
+    assert len(log) == 3
+    assert log[2]["gt"] == ("id", 1002)
     assert "src" not in rows[0]
     assert log[0]["table"] == "memory_relationships"
     assert "memories!source_id!inner(profile)" in log[0]["select"]
@@ -398,12 +513,41 @@ def test_supabase_list_relationships_filters_on_the_source_profile_and_pages():
     assert log[1]["gt"] == ("id", 1000)
 
 
+class _CappedQuery(_Query):
+    """PostgREST double over a table, never returning more than ``cap`` rows.
+
+    This is what a project's max-rows setting does to every response.
+    """
+
+    def __init__(self, log: list[dict[str, Any]], table: list[dict[str, Any]], cap: int):
+        super().__init__(log, [])
+        self._table, self._cap = table, cap
+
+    def execute(self):
+        self._log.append(self._call)
+        after = self._call.get("gt", ("id", 0))[1]
+        count = min(self._call["limit"], self._cap)
+        page = [dict(row) for row in self._table if row["id"] > after][:count]
+        return MagicMock(data=page)
+
+
+def test_supabase_list_relationships_survives_a_row_cap_below_the_batch():
+    log: list[dict[str, Any]] = []
+    backend = SupabaseBackend()
+    with patch.object(backend, "_get_client", return_value=_CappedQuery(log, _rows(1, 2500), 400)):
+        rows = backend.list_relationships("work")
+
+    # Stopping on the first short page would return 400.
+    assert [row["id"] for row in rows] == list(range(1, 2501))
+    assert len(log) == 8
+
+
 def test_postgres_list_relationships_joins_on_the_source_profile_and_pages():
     pytest.importorskip("psycopg", reason="postgres tests require the [postgres] extra")
     from ogham.backends.postgres import PostgresBackend
 
     calls: list[tuple[str, dict[str, Any]]] = []
-    pages = [_rows(1, 1000), _rows(1001, 2)]
+    pages = [_rows(1, 1000), _rows(1001, 2), []]
 
     def execute(sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         calls.append((sql, dict(params)))
@@ -417,5 +561,22 @@ def test_postgres_list_relationships_joins_on_the_source_profile_and_pages():
     sql = calls[0][0]
     assert "JOIN memories m ON m.id = r.source_id" in sql
     assert "m.profile = %(profile)s" in sql
-    assert [params["last_id"] for _, params in calls] == [0, 1000]
+    assert [params["last_id"] for _, params in calls] == [0, 1000, 1002]
     assert all(params["profile"] == "work" for _, params in calls)
+
+
+def test_postgres_list_relationships_stops_on_an_empty_page_not_a_short_one():
+    pytest.importorskip("psycopg", reason="postgres tests require the [postgres] extra")
+    from ogham.backends.postgres import PostgresBackend
+
+    table = _rows(1, 2500)
+
+    def execute(sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        # A server that never returns more than 400 rows, whatever the LIMIT.
+        return [row for row in table if row["id"] > params["last_id"]][:400]
+
+    backend = PostgresBackend()
+    with patch.object(backend, "_execute", side_effect=execute):
+        rows = backend.list_relationships("work")
+
+    assert [row["id"] for row in rows] == list(range(1, 2501))
