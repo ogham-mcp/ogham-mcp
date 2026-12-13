@@ -155,6 +155,105 @@ def test_graph_api_shows_only_the_profiles_named(client, backend):
     assert client.get("/api/graph", params={"profiles": "work,nope"}).status_code == 404
 
 
+HITS = [
+    {"id": B, "profile": "work", "content": "# Second\nbody"},
+    {"id": A, "content": "first"},
+]
+
+# Everything the search route may call on the backend. All of it reads.
+SEARCH_READS = {
+    "list_profiles",
+    "hybrid_search_memories",
+    "in_result_contradictions",
+    "gap_out_of_result_contradictions",
+    "get_memory_by_id",
+}
+
+
+@pytest.fixture
+def searchable(backend):
+    backend.hybrid_search_memories.return_value = [dict(hit) for hit in HITS]
+    backend.in_result_contradictions.return_value = []
+    backend.gap_out_of_result_contradictions.return_value = {"pairs": []}
+    with patch("ogham.embeddings.generate_embedding", return_value=[0.1, 0.2]) as embed:
+        yield embed
+
+
+def test_search_api_runs_hybrid_search_over_the_named_profiles(client, backend, searchable):
+    resp = client.post("/api/graph/search", json={"q": "why uuid", "profiles": ["work", "home"]})
+
+    assert resp.json() == [
+        {"id": B, "profile": "work", "label": "Second"},
+        {"id": A, "profile": None, "label": "first"},
+    ]
+    searchable.assert_called_once_with("why uuid")
+    args, kwargs = backend.hybrid_search_memories.call_args
+    # query_text, query_embedding, profile, limit, tags, source, profiles
+    assert args == ("why uuid", [0.1, 0.2], "work", 20, None, None, ["work", "home"])
+    assert client.post("/api/graph/search", json={"q": ""}).status_code == 422
+    unknown = client.post("/api/graph/search", json={"q": "x", "profiles": ["nope"]})
+    assert unknown.status_code == 404
+
+
+def test_search_api_defaults_to_the_dashboard_profile(client, backend, searchable):
+    client.post("/api/graph/search", json={"q": "x"})
+
+    assert backend.hybrid_search_memories.call_args.args[6] == ["work"]
+
+
+def test_search_records_no_access_and_changes_no_relationship(client, backend, searchable):
+    writers = (
+        "ogham.service.record_access",
+        "ogham.service.emit_audit_event",
+        "ogham.service.search_memories_enriched",
+        "ogham.database.record_access",
+        "ogham.database.emit_audit_event",
+    )
+    patches = [patch(target) for target in writers]
+    mocks = [p.start() for p in patches]
+    try:
+        resp = client.post("/api/graph/search", json={"q": "why uuid", "profiles": ["work"]})
+    finally:
+        for p in patches:
+            p.stop()
+
+    assert resp.status_code == 200 and len(resp.json()) == 2
+    for mock in mocks:
+        mock.assert_not_called()
+    # The backend is asked only to read: no access is recorded, no editing
+    # window is opened, and no relationship is created or strengthened.
+    called = {call[0].split(".")[0] for call in backend.method_calls}
+    assert called <= SEARCH_READS, called - SEARCH_READS
+
+
+def test_search_puts_a_superseded_memory_last(client, backend, searchable):
+    backend.in_result_contradictions.return_value = [
+        {"stale_id": B, "newer_id": A, "strength": 1.0}
+    ]
+    backend.hybrid_search_memories.return_value = [
+        {"id": B, "profile": "work", "content": "old", "created_at": "2026-01-01T00:00:00"},
+        {"id": A, "profile": "work", "content": "new", "created_at": "2026-02-01T00:00:00"},
+    ]
+
+    resp = client.post("/api/graph/search", json={"q": "x"})
+
+    assert [hit["id"] for hit in resp.json()] == [A, B]
+
+
+def test_search_cannot_be_fired_by_another_web_page(client, backend, searchable):
+    # An image tag or a link sends a GET; an HTML form sends a POST, but never
+    # as application/json. None of them may reach the embedding provider.
+    assert client.get("/api/graph/search", params={"q": "x"}).status_code == 405
+    assert client.post("/api/graph/search", params={"q": "x"}).status_code == 422
+    assert client.post("/api/graph/search", data={"q": "x"}).status_code == 422
+    as_text = client.post(
+        "/api/graph/search", content='{"q": "x"}', headers={"Content-Type": "text/plain"}
+    )
+    assert as_text.status_code == 422
+    searchable.assert_not_called()
+    backend.hybrid_search_memories.assert_not_called()
+
+
 def test_graph_page_is_self_contained(client):
     resp = client.get("/")
 

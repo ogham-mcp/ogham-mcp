@@ -38,18 +38,18 @@ html, body {
   pointer-events: none;
 }
 body:not(.loading) #loading { display: none; }
-#graph, #left, #bar { transition: opacity 0.4s; }
-.loading #graph, .loading #left, .loading #bar, .loading #notice {
+#graph, #left, #bar, #finder { transition: opacity 0.4s; }
+.loading #graph, .loading #left, .loading #bar, .loading #notice, .loading #finder {
   opacity: 0;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  #graph, #left, #bar { transition: none; }
+  #graph, #left, #bar, #finder { transition: none; }
 }
 
 /* The header and the windows are drawn at 77% of their designed size, which
    leaves more of the page to the graph. Offsets and widths shrink with them. */
-#bar, #left, dialog { zoom: 0.77; }
+#bar, #left, #finder, dialog { zoom: 0.77; }
 
 h1, h2 { font-family: var(--title); font-weight: normal; margin: 0; }
 h1 { font-size: 22px; line-height: 1.2; }
@@ -246,6 +246,92 @@ dialog .check { margin: 0 0 4px 4px; }
 .check input { accent-color: var(--gold); margin: 0; }
 .check[hidden] { display: none; }
 
+/* Windows are frosted glass: the graph shows through them, blurred. */
+.window {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+.window h2 {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 15px;
+}
+.window > :not(h2) { margin: 0 0 14px; }
+
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { margin: 0 -6px; }
+.rows button {
+  display: block;
+  width: 100%;
+  padding: 5px 6px;
+  border-color: transparent;
+  text-align: left;
+}
+.rows button:hover:enabled { border-color: var(--border); }
+.rows button:disabled { cursor: default; }
+.rows .first { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows .when { display: block; color: var(--muted); font-size: 12px; }
+
+/* Hybrid search: a window along the bottom, between the two columns. */
+#finder {
+  position: fixed;
+  /* Centred by its margins, not by a transform: a transform can leave the
+     window on a half pixel, which blurs its vertical lines. */
+  left: 0;
+  right: 0;
+  bottom: 26px;
+  width: min(620px, 60vw);
+  max-height: 340px;
+  margin: 0 auto;
+  padding-bottom: 12px;
+}
+#finder[hidden] { display: none; }
+#hybrid-form { flex: none; display: flex; margin: 0 0 6px; border: 1px solid var(--border); }
+/* The box shows focus on its own border, in place of the gold ring. */
+#hybrid-form:focus-within { border-color: var(--muted); }
+#hybrid-form:focus-within #hybrid-go { border-left-color: var(--muted); }
+#hybrid-query {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  background: var(--ground);
+  border: 0;
+  outline: none;
+}
+#hybrid-go {
+  flex: none;
+  width: 34px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--ground);
+  display: grid;
+  place-items: center;
+}
+#hybrid-go svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
+#hybrid-go .clear, #hybrid-go.asked .ask { display: none; }
+#hybrid-go.asked .clear { display: block; }
+#hybrid-go:hover { color: var(--gold); }
+#hybrid-go:focus-visible { outline-offset: -2px; }
+#finder .hint { flex: none; margin: 0 0 4px; }
+#search-results { flex: 1 1 auto; min-height: 0; margin: 0; overflow-y: auto; }
+#finder .rows li { margin: 0; }
+#search-status { min-height: 0; font-size: 13px; }
 .hint:empty { display: none; }
 
 @media (max-width: 720px) {

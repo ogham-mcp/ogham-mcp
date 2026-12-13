@@ -173,6 +173,16 @@
     return svg;
   }
 
+  // Search takes a JSON body, which no other web page can send here.
+  const post = (url, body) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((response) => (response.ok ? response.json() : Promise.reject(response.status)));
+  const text = (tag, className, value) =>
+    Object.assign(document.createElement(tag), { className, textContent: value });
+
   function resize() {
     graph.width(window.innerWidth).height(window.innerHeight);
   }
@@ -476,10 +486,95 @@
     redraw();
   }
 
+  // Hybrid search has its own window, opened by the tick box: Ogham's search
+  // by meaning and keywords over the profiles in the graph. The matches
+  // light up and are listed best first.
+  // The button at the end of the box asks the question (an arrow) or, once
+  // that question has been asked, clears it (a cross).
+  let question = null;
+  function setAsked(query) {
+    question = query;
+    const clear = question !== null && $("hybrid-query").value.trim() === question;
+    $("hybrid-go").classList.toggle("asked", clear);
+    $("hybrid-go").setAttribute("aria-label", clear ? "Clear the question" : "Ask");
+  }
+
+  // Back to the dashboard as it was before the question: no results, nothing
+  // lit up, and the filter box in charge of the highlights again.
+  function clearQuestion() {
+    $("hybrid-query").value = "";
+    $("search-status").textContent = "";
+    $("search-results").replaceChildren();
+    setAsked(null);
+    search();
+  }
+
+  function hybridSearch() {
+    const query = $("hybrid-query").value.trim();
+    if (!query) return;
+    setAsked(query);
+    $("search-status").textContent = "Searching";
+    $("search-results").replaceChildren();
+    const shown = state.profiles.map((p) => p.name).filter((name) => state.shown.has(name));
+    post("/api/graph/search", { q: query, profiles: shown })
+      .then((results) => {
+        if (!$("hybrid").checked || question !== query) return;
+        state.matches = new Set(results.map((r) => r.id).filter((id) => state.nodes.has(id)));
+        $("search-status").textContent = results.length
+          ? plural(results.length, "best match", "best matches") + ", best first"
+          : "Nothing matches";
+        $("search-results").replaceChildren(
+          ...results.map((result) => {
+            const button = Object.assign(document.createElement("button"), {
+              type: "button",
+              title: result.label,
+              disabled: !state.nodes.has(result.id),
+            });
+            button.append(
+              text("span", "first", result.label),
+              text("span", "when", result.profile || "")
+            );
+            button.addEventListener("click", () => select(result.id));
+            const item = document.createElement("li");
+            item.append(button);
+            return item;
+          })
+        );
+        $("search-results").scrollTop = 0;
+        redraw();
+      })
+      .catch(() => {
+        $("search-status").textContent =
+          "The search failed. Check that the embedding provider is reachable, then press Enter again.";
+      });
+  }
+
   $("search").addEventListener("input", search);
   $("search").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !state.matches || !state.matches.size) return;
     select(state.matches.values().next().value);
+  });
+  $("hybrid-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (question !== null && $("hybrid-query").value.trim() === question) clearQuestion();
+    else hybridSearch();
+  });
+  // Pressing Enter always asks; only the button clears.
+  $("hybrid-query").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    hybridSearch();
+  });
+  // Editing the question turns the cross back into the arrow.
+  $("hybrid-query").addEventListener("input", () => setAsked(question));
+  $("hybrid").addEventListener("change", (event) => {
+    $("finder").hidden = !event.target.checked;
+    if (event.target.checked) {
+      $("hybrid-query").value = $("search").value;
+      $("hybrid-query").focus();
+    } else {
+      clearQuestion();
+    }
   });
 
   $("strength").addEventListener("input", (event) => {

@@ -27,6 +27,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   licence is at `ogham/dashboard_graph/assets/force-graph.LICENSE.txt`.
   New route, unauthenticated like the existing ones: `/api/graph`. It reads
   the dashboard's own profile unless the request names others.
+- **Hybrid search on the dashboard.** A window under the graph runs Ogham's
+  hybrid search over the profiles shown, lights up the matches and lists them
+  best first. Like `ogham search`, it embeds the query (one request to the
+  embedding provider) and only reads: it records no access, strengthens no
+  link and writes no audit event. New route `POST /api/graph/search`, with a
+  JSON body, so that another web page open in the same browser cannot fire it.
 - **`list_relationships(profile)` on both backends.** Returns every
   relationship whose source memory is in the profile, read in pages of 1,000
   until a page comes back empty. It backs the graph page; no migration is

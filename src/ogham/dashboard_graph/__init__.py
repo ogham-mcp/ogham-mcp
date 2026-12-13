@@ -23,6 +23,8 @@ MAX_NODES_LIMIT = 10000
 
 LABEL_LENGTH = 80
 
+SEARCH_LIMIT = 20
+
 _ASSET_NAMES = frozenset({"force-graph.min.js", "graph.css", "graph.js"})
 
 _HTML_TEMPLATE = """\
@@ -50,6 +52,7 @@ _HTML_TEMPLATE = """\
   <label class="field" for="search">Search memories</label>
   <input id="search" type="search" placeholder="Text or tag" autocomplete="off" />
   <p id="search-count" class="hint" aria-live="polite"></p>
+  <label class="check"><input id="hybrid" type="checkbox" checked /> Hybrid search</label>
 
   <label class="field" for="strength">
     Minimum connection strength: <output id="strength-value">0.00</output>
@@ -67,6 +70,24 @@ _HTML_TEMPLATE = """\
   <button id="profiles-more" class="more" type="button" hidden>Show all</button>
 </section>
 </div>
+
+<section id="finder" class="window" aria-labelledby="finder-title">
+  <h2 id="finder-title">Hybrid search</h2>
+  <form id="hybrid-form">
+    <input id="hybrid-query" type="text" placeholder="Ask a question"
+      aria-labelledby="finder-title" autocomplete="off" />
+    <button id="hybrid-go" type="submit" aria-label="Ask">
+      <svg class="ask" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2 8h12M9 3l5 5-5 5" />
+      </svg>
+      <svg class="clear" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+      </svg>
+    </button>
+  </form>
+  <p id="search-status" class="hint" aria-live="polite"></p>
+  <ol id="search-results" class="rows"></ol>
+</section>
 
 <dialog id="profiles-dialog" aria-labelledby="profiles-dialog-title">
   <button class="close" type="button">Close</button>
@@ -193,3 +214,41 @@ def build_graph(profiles: list[str], max_nodes: int = DEFAULT_MAX_NODES) -> dict
         "total_links": total_links,
         "truncated": total_nodes > len(nodes),
     }
+
+
+def search_graph(
+    query: str, profile: str, profiles: list[str], limit: int = SEARCH_LIMIT
+) -> list[dict[str, Any]]:
+    """Hybrid search (meaning and keywords) over ``profiles``, best match first.
+
+    Read-only, like ``ogham search``: it embeds the query with the configured
+    provider and runs the hybrid search function, and nothing else. It records
+    no access, opens no editing window, strengthens no link and writes no
+    audit event, so looking at the dashboard does not change what it shows.
+    The MCP ``hybrid_search`` tool does all of those and may rerank, so its
+    order can differ.
+    """
+    from ogham.database import hybrid_search_memories
+    from ogham.embeddings import generate_embedding
+    from ogham.service import _demote_superseded
+
+    results = hybrid_search_memories(
+        query_text=query,
+        query_embedding=generate_embedding(query),
+        profile=profile,
+        limit=limit,
+        profiles=profiles or None,
+    )
+    # A memory contradicted by a newer one goes to the bottom, as in the CLI.
+    # The lookup is per profile and reads only.
+    for name in dict.fromkeys(str(row.get("profile") or profile) for row in results):
+        results = _demote_superseded(results, name)
+    return [
+        {
+            "id": str(row["id"]),
+            "profile": row.get("profile"),
+            "label": _label(str(row.get("content") or "")),
+        }
+        for row in results
+        if row.get("id")
+    ]

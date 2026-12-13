@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from ogham.database import (
     get_all_memories_full,
@@ -17,6 +18,14 @@ from ogham.database import (
     list_recent_memories,
     query_audit_log,
 )
+
+
+class GraphSearchRequest(BaseModel):
+    """Body of POST /api/graph/search."""
+
+    q: str = Field(min_length=1, max_length=500)
+    profiles: list[str] | None = None
+    limit: int = Field(default=20, ge=1, le=50)
 
 
 def _split(names: str | None) -> list[str] | None:
@@ -87,6 +96,19 @@ def create_app(profile: str = "default") -> FastAPI:
         graph["profiles"] = choices
         graph["shown"] = wanted
         return JSONResponse(graph)
+
+    # Search is a POST with a JSON body. It embeds the query, which costs a
+    # provider request, so it must not be something another web page open in
+    # the same browser can fire: a cross-site form or image cannot send
+    # application/json. The route writes nothing.
+    @app.post("/api/graph/search")
+    def api_graph_search(body: GraphSearchRequest) -> Any:
+        from ogham.dashboard_graph import search_graph
+
+        _, wanted = _graph_profiles(body.profiles)
+        if not wanted:
+            return JSONResponse([])
+        return JSONResponse(search_graph(body.q, profile, wanted, body.limit))
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
