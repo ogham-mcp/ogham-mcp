@@ -385,7 +385,7 @@ would be promising fidelity the write path cannot deliver.
 
 Every OKF export also writes a self-contained `viewer.html` at the bundle root
 by default. Open it with any browser -- no server, no internet, no CDN
-required. The page renders the bundle as a Cytoscape.js graph: each concept
+required. The page renders the bundle as a force-graph graph: each concept
 is a node coloured by `type`, edges follow the markdown links between
 concepts, and clicking a node shows its body and tags in a side panel.
 
@@ -395,8 +395,8 @@ To skip the viewer (smaller bundle, faster export), pass
 - MCP tool: `export_profile(format="okf", include_viewer=false)`
 - Python library: `export_okf_bundle(memories, dir, manifest, include_viewer=False)`
 
-Cytoscape.js (v3.34.0, MIT) is vendored inside the wheel and inlined into the
-viewer.
+force-graph (v1.52.1, MIT) is vendored inside the wheel and inlined into the
+viewer. The dashboard uses the same copy.
 
 ## Limitations (v0.20 and later)
 
