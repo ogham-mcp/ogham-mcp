@@ -56,6 +56,12 @@ in its `DATABASE_URL`. One process per tenant is the model.
    the server log if `log_statement` is on. To avoid that, pass `NULL` and set
    the password afterwards with psql's `\password tenant_a`.
 
+   On Neon, `CREATE ROLE` goes through Neon's control plane, which rejects a
+   short or simple password with `insecure password`. Use a long password, or
+   pass `NULL` and set a strong one with `\password`. The template itself
+   applies cleanly as `neondb_owner`
+   ([tested in #98](https://github.com/ogham-mcp/ogham-mcp/issues/98)).
+
 4. Start one `ogham serve` per tenant with that tenant's credentials. Each one
    sets `EMBEDDING_DIM` and the other settings as usual.
 

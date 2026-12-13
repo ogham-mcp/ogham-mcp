@@ -19,7 +19,8 @@ The dashboard knowledge graph is by C. Rhys Campbell
   links below a chosen strength, `contradicts` links are drawn in red, and a
   search box finds memories by first line or tag as you type. The graph opens
   on the dashboard's own profile; the Profiles window adds the others, each
-  in its own colour, and switches them off and on. Above 2,000 memories the
+  in its own colour, and switches them off and on; its "Show all" window has
+  a "Select all" box. Above 2,000 memories the
   page shows the best-connected ones and says so (`/api/graph?max_nodes=`
   raises the cap, up to 10,000). Memories drift gently once the layout
   settles; a checkbox turns that off, and it is off under "reduce motion" and
