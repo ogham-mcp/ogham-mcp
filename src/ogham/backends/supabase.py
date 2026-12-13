@@ -570,6 +570,36 @@ class SupabaseBackend:
         result = self._get_client().rpc("get_related_memories", params).execute()
         return _rows(result.data)
 
+    @with_retry(max_attempts=2, base_delay=0.3)
+    def list_relationships(self, profile: str) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        batch = 1000
+        last_id: int | None = None
+        while True:
+            # memory_relationships has no profile column, so filter on the
+            # source memory through an inner embed. The FK hint is needed
+            # because the table references memories twice.
+            query = (
+                self._get_client()
+                .from_("memory_relationships")
+                .select(
+                    "id, source_id, target_id, relationship, strength,"
+                    " src:memories!source_id!inner(profile)"
+                )
+                .eq("src.profile", profile)
+            )
+            if last_id is not None:
+                query = query.gt("id", last_id)
+            result = query.order("id").limit(batch).execute()
+            page = _rows(result.data)
+            for row in page:
+                row.pop("src", None)
+            rows.extend(page)
+            if len(page) < batch:
+                break
+            last_id = page[-1]["id"]
+        return rows
+
     def spread_entity_activation(
         self,
         entity_tags: list[str],

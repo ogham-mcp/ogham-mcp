@@ -505,6 +505,11 @@ def get_related_memories(
     )
 
 
+def list_relationships(profile: str) -> list[dict[str, Any]]:
+    """Every relationship whose source memory is in ``profile``, ordered by id."""
+    return get_backend().list_relationships(profile)
+
+
 def in_result_contradictions(profile: str, memory_ids: list[str]) -> list[dict[str, Any]]:
     """Contradiction pairs with BOTH endpoints inside memory_ids (migration 047).
 

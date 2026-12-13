@@ -13,7 +13,7 @@
 | **Batch** | `batch_check_duplicates`, `batch_update_embeddings` |
 | **Access/Confidence** | `record_access`, `update_confidence` |
 | **Profile/Stats** | `get_memory_stats`, `list_profiles`, `get_profile_ttl`, `set_profile_ttl`, `cleanup_expired`, `count_expired` |
-| **Knowledge Graph** | `auto_link_memory`, `link_unlinked_memories`, `explore_memory_graph`, `create_relationship`, `get_related_memories` |
+| **Knowledge Graph** | `auto_link_memory`, `link_unlinked_memories`, `explore_memory_graph`, `create_relationship`, `get_related_memories`, `list_relationships` |
 
 ## PostgresBackend (`backends/postgres.py`)
 
