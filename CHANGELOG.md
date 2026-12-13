@@ -4,6 +4,87 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.23.0] - 2026-12-13 -- The dashboard is a knowledge graph
+
+### Added
+
+The dashboard knowledge graph is by C. Rhys Campbell
+([@crhysc](https://github.com/crhysc)), from #105 to #108.
+
+- **The dashboard is now a knowledge graph.** `ogham dashboard` opens on a
+  full-window graph of the memories, and the previous page, with its figures,
+  stays at `/overview`. Every memory is a dot and every relationship a line,
+  laid out by force so that strongly linked memories cluster. Hover a memory
+  to light up its neighbours, or click it to keep them lit. A slider hides
+  links below a chosen strength, `contradicts` links are drawn in red, and a
+  search box finds memories by first line or tag as you type. The graph opens
+  on the dashboard's own profile; the Profiles window adds the others, each
+  in its own colour, and switches them off and on. Above 2,000 memories the
+  page shows the best-connected ones and says so (`/api/graph?max_nodes=`
+  raises the cap, up to 10,000). Memories drift gently once the layout
+  settles; a checkbox turns that off, and it is off under "reduce motion" and
+  above 1,500 memories.
+  [force-graph](https://github.com/vasturiano/force-graph) 1.52.1 (MIT) is
+  vendored inside the wheel, so the page makes no third-party request; its
+  licence is at `ogham/dashboard_graph/assets/force-graph.LICENSE.txt`.
+  New route, unauthenticated like the existing ones: `/api/graph`. It reads
+  the dashboard's own profile unless the request names others.
+- **Hybrid search on the dashboard.** A window under the graph runs Ogham's
+  hybrid search over the profiles shown, lights up the matches and lists them
+  best first. Like `ogham search`, it embeds the query (one request to the
+  embedding provider) and only reads: it records no access, strengthens no
+  link and writes no audit event. New route `POST /api/graph/search`, with a
+  JSON body, so that another web page open in the same browser cannot fire it.
+- **Entities on the dashboard graph.** "Show entities" adds the entities that
+  two or more memories on the page mention, drawn as hollow diamonds and
+  linked to those memories and to each other. New route
+  `POST /api/graph/entities`, which takes the ids of the memories on the page.
+- **A memory panel, windows and a timeline on the dashboard.** Click a memory
+  to read its text (rendered as Markdown), tags and connections in a side
+  panel, with the topic summaries that cite it, and from there show only its
+  neighbourhood out to 1, 2 or 3 hops. Windows show the sources, the recent
+  memories (loaded a batch at a time as the window is scrolled) and the audit
+  log of the dashboard's profile. "Colour by" tints memories by confidence or
+  importance. A timeline slider hides memories created after a chosen day,
+  and Play grows the graph from its first day to its last. The loading screen
+  has a progress bar and shows tips. New routes: `/api/graph/recent`,
+  `/api/graph/memory/{id}` and `/api/graph/memory/{id}/summaries`.
+- **`list_relationships(profile)` on both backends.** Returns every
+  relationship whose source memory is in the profile, read in pages of 1,000
+  until a page comes back empty. It backs the graph page; no migration is
+  needed.
+
+### Changed
+
+- **The OKF `viewer.html` draws with force-graph instead of Cytoscape.js.**
+  The dashboard and the export viewer now share one vendored graph library
+  (`ogham/vendor/force-graph.min.js`), and the wheel drops the 435 KB
+  `cytoscape.min.js`. Clicking a concept now shows its body in the side panel;
+  before, the panel's body was always empty because the graph data never
+  carried it. The panel is built from DOM nodes, so bundle text is always
+  shown as text. For code that imported it, `ogham.okf.viewer.build_elements`
+  is now `build_graph` and returns `{"nodes": [...], "links": [...]}`.
+- **`list_recent_memories` takes an `offset`** on both backends, ordered by
+  `created_at` then `id` so that pages never overlap or skip a row when
+  memories share a timestamp. The dashboard's recent-memories window uses it,
+  so each batch is one query rather than a read of the whole profile.
+- **The `dashboard` extra requires `fastapi>=0.132`** (was `>=0.115`).
+  FastAPI up to 0.131 parses a request body with no `Content-Type` as JSON,
+  and another web page can send one, so the search route's protection against
+  cross-site requests depends on 0.132 or later.
+
+### Fixed
+
+- **Supabase: entity, alias, edge and topic lists stopped at the project's
+  row cap.** PostgREST returns at most the project's `max-rows` rows per
+  request and drops the rest without an error. The
+  entity graph's entities, edges and aliases, the memory-to-entity mentions
+  and the wiki topic list were each read in one request, so above the cap
+  they came back short. They are now read in pages. The full-profile memory
+  reads behind export already paged, but stopped on a short page, so a
+  project with `max-rows` below 1,000 got only the first page; they now stop
+  on an empty one. Self-hosted Postgres was not affected.
+
 ## [0.22.1] - 2026-12-10 -- `uvx ogham-mcp` starts again
 
 ### Fixed

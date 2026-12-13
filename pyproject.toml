@@ -1,6 +1,6 @@
 [project]
 name = "ogham-mcp"
-version = "0.22.1"
+version = "0.23.0"
 description = "Shared memory MCP server — persistent, searchable, cross-client"
 # Without `readme` the published METADATA carries a zero-byte description, so
 # the PyPI page shows the one-line summary and no route to the repo or docs.
@@ -86,8 +86,8 @@ gemini = ["google-genai>=1.0"]
 # from onnxruntime; no need to declare separately.
 onnx = ["onnxruntime>=1.17", "tokenizers>=0.19"]
 rerank = ["flashrank>=0.2"]
-dashboard = ["prefab-ui>=0.18", "fastapi>=0.115", "uvicorn>=0.34"]
-all = ["mistralai>=1.0,<2", "voyageai>=0.3", "google-genai>=1.0", "psycopg-pool>=3.1", "psycopg[binary]>=3.1", "flashrank>=0.2", "prefab-ui>=0.18", "fastapi>=0.115", "uvicorn>=0.34", "onnxruntime>=1.17", "tokenizers>=0.19"]
+dashboard = ["prefab-ui>=0.18", "fastapi>=0.132", "uvicorn>=0.34"]
+all = ["mistralai>=1.0,<2", "voyageai>=0.3", "google-genai>=1.0", "psycopg-pool>=3.1", "psycopg[binary]>=3.1", "flashrank>=0.2", "prefab-ui>=0.18", "fastapi>=0.132", "uvicorn>=0.34", "onnxruntime>=1.17", "tokenizers>=0.19"]
 
 [project.scripts]
 ogham = "ogham.cli:main"
