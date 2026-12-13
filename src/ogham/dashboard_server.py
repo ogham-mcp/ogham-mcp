@@ -28,6 +28,14 @@ class GraphSearchRequest(BaseModel):
     limit: int = Field(default=20, ge=1, le=50)
 
 
+class GraphEntitiesRequest(BaseModel):
+    """Body of POST /api/graph/entities: the memories the page is showing."""
+
+    profiles: list[str] | None = None
+    memory_ids: list[str] = Field(default_factory=list, max_length=10000)
+    max_entities: int | None = Field(default=None, ge=1)
+
+
 def _split(names: str | None) -> list[str] | None:
     """Comma-separated profile names of a query string, or None when absent."""
     return None if names is None else names.split(",")
@@ -97,10 +105,11 @@ def create_app(profile: str = "default") -> FastAPI:
         graph["shown"] = wanted
         return JSONResponse(graph)
 
-    # Search is a POST with a JSON body. It embeds the query, which costs a
-    # provider request, so it must not be something another web page open in
-    # the same browser can fire: a cross-site form or image cannot send
-    # application/json. The route writes nothing.
+    # Search and entities are POST with a JSON body. Search embeds the query,
+    # which costs a provider request, so it must not be something another web
+    # page open in the same browser can fire: a cross-site form or image
+    # cannot send application/json. Entities is POST because the ids of the
+    # memories on the page do not fit in a URL. Neither route writes anything.
     @app.post("/api/graph/search")
     def api_graph_search(body: GraphSearchRequest) -> Any:
         from ogham.dashboard_graph import search_graph
@@ -109,6 +118,21 @@ def create_app(profile: str = "default") -> FastAPI:
         if not wanted:
             return JSONResponse([])
         return JSONResponse(search_graph(body.q, profile, wanted, body.limit))
+
+    @app.post("/api/graph/entities")
+    def api_graph_entities(body: GraphEntitiesRequest) -> Any:
+        from ogham.dashboard_graph import DEFAULT_MAX_ENTITIES, MAX_ENTITIES_LIMIT, build_entities
+
+        _, wanted = _graph_profiles(body.profiles)
+        # Mentions are kept only for the memories the page shows, which it
+        # names itself, so the graph is not built a second time here.
+        return JSONResponse(
+            build_entities(
+                wanted,
+                set(body.memory_ids),
+                min(body.max_entities or DEFAULT_MAX_ENTITIES, MAX_ENTITIES_LIMIT),
+            )
+        )
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

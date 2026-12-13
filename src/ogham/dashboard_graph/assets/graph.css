@@ -280,6 +280,8 @@ dialog .check { margin: 0 0 4px 4px; }
 .rows .first { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows .when { display: block; color: var(--muted); font-size: 12px; }
 
+#entities-count[hidden] { display: none; }
+
 /* Hybrid search: a window along the bottom, between the two columns. */
 #finder {
   position: fixed;

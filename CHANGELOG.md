@@ -33,6 +33,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   embedding provider) and only reads: it records no access, strengthens no
   link and writes no audit event. New route `POST /api/graph/search`, with a
   JSON body, so that another web page open in the same browser cannot fire it.
+- **Entities on the dashboard graph.** "Show entities" adds the entities that
+  two or more memories on the page mention, drawn as hollow diamonds and
+  linked to those memories and to each other. New route
+  `POST /api/graph/entities`, which takes the ids of the memories on the page.
 - **`list_relationships(profile)` on both backends.** Returns every
   relationship whose source memory is in the profile, read in pages of 1,000
   until a page comes back empty. It backs the graph page; no migration is

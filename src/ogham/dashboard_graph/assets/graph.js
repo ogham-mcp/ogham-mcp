@@ -10,6 +10,7 @@
   // then by name. Red is left out because it marks "contradicts" links.
   const PROFILE_COLOURS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef"];
   const OTHER_COLOUR = "#8b949e";
+  const ENTITY_COLOUR = "#8b949e";
   // A memory shows its first line inside the dot once the dot is this many
   // pixels across on screen.
   const PREVIEW_PIXELS = 40;
@@ -36,17 +37,23 @@
     matches: null, // Set of ids matching the search, or null
     neighbours: new Map(), // id -> [{id, type, strength}]
     fitted: false,
+    entities: new Map(), // id -> entity node, filled while the layer is on
+    entityEdges: [], // typed edges between two entities
     view: { nodes: [], links: [] }, // what the graph was last given
   };
 
   const colours = new Map();
   const colourOf = (profile) => colours.get(profile) || OTHER_COLOUR;
   const endId = (end) => (typeof end === "object" ? end.id : end);
-  const nodeOf = (id) => state.nodes.get(id);
-  const radius = (node) => Math.min(2.5 + Math.sqrt(node.degree) * 0.9, 14);
+  const isEntity = (node) => node.kind === "entity";
+  const nodeOf = (id) => state.nodes.get(id) || state.entities.get(id);
+  const radius = (node) =>
+    isEntity(node)
+      ? Math.min(2 + Math.sqrt(node.degree) * 0.6, 9)
+      : Math.min(2.5 + Math.sqrt(node.degree) * 0.9, 14);
 
   function linkVisible(link) {
-    return link.strength >= state.minStrength;
+    return link.strength === undefined || link.strength >= state.minStrength;
   }
 
   const graph = ForceGraph()($("graph"))
@@ -126,7 +133,10 @@
   graph
     .d3Force("link")
     .distance(34)
-    .strength((link) => 0.015 + 0.5 * link.strength * link.strength);
+    .strength((link) => {
+      const strength = link.strength === undefined ? 0.3 : link.strength;
+      return 0.015 + 0.5 * strength * strength;
+    });
 
   // Bring the whole view on screen, without blowing a small one up.
   function fit() {
@@ -173,7 +183,7 @@
     return svg;
   }
 
-  // Search takes a JSON body, which no other web page can send here.
+  // Search and entities take a JSON body, which no other web page can send here.
   const post = (url, body) =>
     fetch(url, {
       method: "POST",
@@ -216,14 +226,27 @@
     const r = radius(node);
     ctx.globalAlpha = dim ? 0.12 : 1;
     ctx.beginPath();
-    ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = colourOf(node.profile);
-    ctx.fill();
-    ctx.lineWidth = (node.id === state.selected ? 2.5 : 1.5) / scale;
-    ctx.strokeStyle = node.id === state.selected ? GOLD : GROUND;
+    if (isEntity(node)) {
+      // Entities are hollow diamonds, so they never read as memories.
+      ctx.moveTo(node.x, node.y - r);
+      ctx.lineTo(node.x + r, node.y);
+      ctx.lineTo(node.x, node.y + r);
+      ctx.lineTo(node.x - r, node.y);
+      ctx.closePath();
+      ctx.fillStyle = GROUND;
+      ctx.fill();
+      ctx.lineWidth = (node.id === state.selected ? 2.5 : 1.2) / scale;
+      ctx.strokeStyle = node.id === state.selected ? GOLD : ENTITY_COLOUR;
+    } else {
+      ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = colourOf(node.profile);
+      ctx.fill();
+      ctx.lineWidth = (node.id === state.selected ? 2.5 : 1.5) / scale;
+      ctx.strokeStyle = node.id === state.selected ? GOLD : GROUND;
+    }
     ctx.stroke();
 
-    const preview = 2 * r * scale >= PREVIEW_PIXELS;
+    const preview = !isEntity(node) && 2 * r * scale >= PREVIEW_PIXELS;
     if (preview) drawPreview(node, ctx, r);
     const named =
       node.id === state.selected ||
@@ -280,7 +303,8 @@
 
   function linkColour(link) {
     const rgb = link.type === "contradicts" ? CONTRADICTS : LINK;
-    const base = link.type === "contradicts" ? 0.85 : 0.05 + 0.3 * link.strength;
+    const base =
+      link.type === "contradicts" ? 0.85 : link.strength === undefined ? 0.14 : 0.05 + 0.3 * link.strength;
     const id = centre();
     if (id && nodeOf(id)) {
       const touches = endId(link.source) === id || endId(link.target) === id;
@@ -301,6 +325,25 @@
       add(link.source, link.target, link);
       add(link.target, link.source, link);
     }
+    for (const link of entityLinks()) {
+      add(link.source, link.target, link);
+      add(link.target, link.source, link);
+    }
+  }
+
+  // The entity layer's links: one per mention of an entity by a memory in the
+  // graph, plus the typed edges between entities. Empty while the layer is off.
+  function entityLinks() {
+    const links = [];
+    for (const entity of state.entities.values()) {
+      for (const id of entity.memories) {
+        if (state.nodes.has(id)) links.push({ source: id, target: entity.id, type: "mentions" });
+      }
+    }
+    for (const edge of state.entityEdges) {
+      if (state.entities.has(edge.source) && state.entities.has(edge.target)) links.push({ ...edge });
+    }
+    return links;
   }
 
   // Hand force-graph the nodes and links of the current view. Node objects
@@ -308,7 +351,11 @@
   function rebuild() {
     indexNeighbours();
     const nodes = [...state.nodes.values()];
-    const links = state.links.map((link) => ({ ...link }));
+    for (const entity of state.entities.values()) {
+      entity.degree = entity.memories.filter((id) => state.nodes.has(id)).length;
+      if (entity.degree) nodes.push(entity);
+    }
+    const links = state.links.concat(entityLinks()).map((link) => ({ ...link }));
     state.fitted = false;
     state.view = { nodes, links };
     graph.graphData({ nodes, links });
@@ -318,13 +365,21 @@
     describe();
   }
 
-  // The counts under the header: the memories on screen and the connections
-  // between them.
+  // The counts under the header: the memories on screen, the connections
+  // between them and, while the layer is on, the entities. Mentions of an
+  // entity are not counted as connections.
   function describe() {
-    $("summary").textContent = [
-      plural(state.view.nodes.length, "memory", "memories"),
-      plural(state.view.links.length, "connection", "connections"),
-    ].join("\n");
+    const memories = state.view.nodes.filter((node) => !isEntity(node)).length;
+    const linkCount = state.view.links.filter((link) => link.strength !== undefined).length;
+    const lines = [
+      plural(memories, "memory", "memories"),
+      plural(linkCount, "connection", "connections"),
+    ];
+    // The third line appears while the entity layer is on.
+    if ($("entities").checked) {
+      lines.push(plural(state.view.nodes.length - memories, "entity", "entities"));
+    }
+    $("summary").textContent = lines.join("\n");
 
     let notice = "";
     if (state.shown.size === 0) notice = "Turn on a profile to see its memories.";
@@ -349,7 +404,9 @@
         document.createTextNode(node.label),
         Object.assign(document.createElement("span"), {
           className: "where",
-          textContent: node.profile + ", " + plural(links, "connection", "connections"),
+          textContent: isEntity(node)
+            ? "Entity (" + node.entityType + "), mentioned by " + plural(links, "memory", "memories")
+            : node.profile + ", " + plural(links, "connection", "connections"),
         })
       );
     }
@@ -454,6 +511,7 @@
         rebuild();
         search();
         if (state.selected && !nodeOf(state.selected)) select(null);
+        if ($("entities").checked) return loadEntities();
       })
       .catch((error) => {
         console.error(error);
@@ -575,6 +633,50 @@
     } else {
       clearQuestion();
     }
+  });
+
+  // Entity layer: the people, tools and files that two or more memories share.
+  function loadEntities() {
+    const shown = state.profiles.map((p) => p.name).filter((name) => state.shown.has(name));
+    const count = $("entities-count");
+    count.hidden = true;
+    // The page names the memories it shows, so the server need not work them out again.
+    return post("/api/graph/entities", { profiles: shown, memory_ids: [...state.nodes.keys()] })
+      .then((data) => {
+        if (!$("entities").checked) return;
+        const known = state.entities;
+        state.entities = new Map();
+        for (const entity of data.entities) {
+          const node = {
+            id: entity.id,
+            kind: "entity",
+            label: entity.name,
+            entityType: entity.type,
+            memories: entity.memories,
+            tags: [],
+            degree: entity.memories.length,
+          };
+          const old = known.get(entity.id);
+          state.entities.set(entity.id, old ? Object.assign(old, node) : node);
+        }
+        state.entityEdges = data.edges;
+        // The header carries the count; this line is only for trouble.
+        count.hidden = true;
+        rebuild();
+      })
+      .catch(() => {
+        count.hidden = false;
+        count.textContent = "The entities could not be loaded. Untick and tick the box to try again.";
+      });
+  }
+
+  $("entities").addEventListener("change", (event) => {
+    if (event.target.checked) return loadEntities();
+    state.entities = new Map();
+    state.entityEdges = [];
+    $("entities-count").hidden = true;
+    if (state.selected && !nodeOf(state.selected)) select(null);
+    rebuild();
   });
 
   $("strength").addEventListener("input", (event) => {

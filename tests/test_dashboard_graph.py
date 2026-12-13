@@ -155,6 +155,82 @@ def test_graph_api_shows_only_the_profiles_named(client, backend):
     assert client.get("/api/graph", params={"profiles": "work,nope"}).status_code == 404
 
 
+class _Entity:
+    def __init__(self, entity_id: int, name: str, entity_type: str = "tool"):
+        self.id, self.canonical_name, self.entity_type = entity_id, name, entity_type
+
+
+class _Edge:
+    def __init__(self, subject_id: int, object_id: int, predicate: str):
+        self.subject_id, self.object_id, self.predicate = subject_id, object_id, predicate
+
+
+@pytest.fixture
+def entity_graph(backend):
+    graph = MagicMock()
+    graph.list_entities.return_value = [
+        _Entity(1, "Postgres"),
+        _Entity(2, "Redis"),
+        _Entity(3, "Once"),
+    ]
+    graph.list_edges.return_value = [_Edge(1, 2, "uses"), _Edge(1, 3, "uses")]
+    backend.get_memory_entities.return_value = {A: [1, 2, 3], B: [1, 2], C: [1], "gone": [3]}
+    with patch("ogham.database.get_entity_graph_and_vocab", return_value=(graph, frozenset())):
+        yield graph
+
+
+def test_entities_are_the_ones_two_memories_share(entity_graph):
+    from ogham.dashboard_graph import build_entities
+
+    data = build_entities(["work"], {A, B, C})
+
+    # "Once" is mentioned by one memory in the graph, so it and its edge go.
+    assert [(e["id"], e["name"], len(e["memories"])) for e in data["entities"]] == [
+        ("entity:1", "Postgres", 3),
+        ("entity:2", "Redis", 2),
+    ]
+    assert data["edges"] == [{"source": "entity:1", "target": "entity:2", "type": "uses"}]
+    assert (data["total"], data["truncated"]) == (2, False)
+
+
+def test_entities_over_the_cap_keep_the_most_mentioned(entity_graph):
+    from ogham.dashboard_graph import build_entities
+
+    data = build_entities(["work"], {A, B, C}, max_entities=1)
+
+    assert [e["name"] for e in data["entities"]] == ["Postgres"]
+    assert (data["total"], data["truncated"], data["edges"]) == (2, True, [])
+
+
+def test_entities_api_limits_mentions_to_the_memories_the_page_names(client, entity_graph):
+    body = {"profiles": ["work"], "memory_ids": [A, B, C]}
+    data = client.post("/api/graph/entities", json=body).json()
+
+    assert {e["name"] for e in data["entities"]} == {"Postgres", "Redis"}
+    assert all("gone" not in e["memories"] for e in data["entities"])
+
+    # Only A and B are on the page: Postgres and Redis are still shared, but
+    # the mention by C is not counted.
+    fewer = client.post("/api/graph/entities", json=dict(body, memory_ids=[A, B])).json()
+    assert {e["name"]: len(e["memories"]) for e in fewer["entities"]} == {"Postgres": 2, "Redis": 2}
+    assert client.post("/api/graph/entities", json={"profiles": ["nope"]}).status_code == 404
+    assert client.get("/api/graph/entities").status_code == 405
+
+
+def test_a_page_load_with_entities_builds_the_graph_once(client, backend, entity_graph):
+    import ogham.dashboard_graph as graph_module
+
+    with patch.object(graph_module, "build_graph", wraps=graph_module.build_graph) as build:
+        shown = client.get("/api/graph").json()
+        ids = [node["id"] for node in shown["nodes"]]
+        resp = client.post("/api/graph/entities", json={"profiles": ["work"], "memory_ids": ids})
+
+    assert resp.status_code == 200
+    assert build.call_count == 1
+    backend.get_all_memories_full.assert_called_once_with("work")
+    backend.list_relationships.assert_called_once_with("work")
+
+
 HITS = [
     {"id": B, "profile": "work", "content": "# Second\nbody"},
     {"id": A, "content": "first"},

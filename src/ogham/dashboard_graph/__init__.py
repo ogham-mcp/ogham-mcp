@@ -13,6 +13,7 @@ from __future__ import annotations
 from importlib.resources import files
 from typing import Any
 
+from ogham import database
 from ogham.database import get_all_memories_full, list_profiles, list_relationships
 
 # Upper bound on nodes sent to the browser. force-graph stays responsive for a
@@ -22,6 +23,12 @@ DEFAULT_MAX_NODES = 2000
 MAX_NODES_LIMIT = 10000
 
 LABEL_LENGTH = 80
+
+# The entity layer shows the entities that tie memories together: those
+# mentioned by at least two memories in the graph, best-connected first.
+DEFAULT_MAX_ENTITIES = 150
+MAX_ENTITIES_LIMIT = 1000
+MIN_ENTITY_MENTIONS = 2
 
 SEARCH_LIMIT = 20
 
@@ -58,6 +65,11 @@ _HTML_TEMPLATE = """\
     Minimum connection strength: <output id="strength-value">0.00</output>
   </label>
   <input id="strength" type="range" min="0" max="1" step="0.01" value="0" />
+
+  <label class="check">
+    <input id="entities" type="checkbox" checked /> Show entities
+  </label>
+  <p id="entities-count" class="hint" hidden></p>
 
   <label class="check" id="freeze-row">
     <input id="freeze" type="checkbox" /> Freeze Graph
@@ -213,6 +225,67 @@ def build_graph(profiles: list[str], max_nodes: int = DEFAULT_MAX_NODES) -> dict
         "total_nodes": total_nodes,
         "total_links": total_links,
         "truncated": total_nodes > len(nodes),
+    }
+
+
+def build_entities(
+    profiles: list[str],
+    memory_ids: set[str] | None = None,
+    max_entities: int = DEFAULT_MAX_ENTITIES,
+) -> dict[str, Any]:
+    """Entities of the given profiles and the memories that mention them.
+
+    Entity ids are global, so an entity mentioned in two profiles is one node.
+    ``memory_ids`` limits mentions to memories that are in the graph. Typed
+    edges between two kept entities are returned as well.
+    """
+    graph, _ = database.get_entity_graph_and_vocab()
+    backend = database.get_backend()
+
+    known: dict[int, Any] = {}
+    mentions: dict[int, list[str]] = {}
+    edges: dict[tuple[int, int, str], dict[str, Any]] = {}
+    for profile in profiles:
+        for entity in graph.list_entities(profile):
+            known[entity.id] = entity
+        for memory_id, entity_ids in backend.get_memory_entities(profile).items():
+            if memory_ids is not None and memory_id not in memory_ids:
+                continue
+            for entity_id in entity_ids:
+                mentions.setdefault(entity_id, []).append(memory_id)
+        for edge in graph.list_edges(profile):
+            key = (edge.subject_id, edge.object_id, str(edge.predicate))
+            edges[key] = {
+                "source": f"entity:{edge.subject_id}",
+                "target": f"entity:{edge.object_id}",
+                "type": str(edge.predicate),
+            }
+
+    shared = [
+        entity_id
+        for entity_id, ids in mentions.items()
+        if entity_id in known and len(ids) >= MIN_ENTITY_MENTIONS
+    ]
+    shared.sort(key=lambda entity_id: (-len(mentions[entity_id]), entity_id))
+    kept = shared[:max_entities]
+    kept_ids = {f"entity:{entity_id}" for entity_id in kept}
+    return {
+        "entities": [
+            {
+                "id": f"entity:{entity_id}",
+                "name": known[entity_id].canonical_name,
+                "type": known[entity_id].entity_type,
+                "memories": mentions[entity_id],
+            }
+            for entity_id in kept
+        ],
+        "edges": [
+            edge
+            for edge in edges.values()
+            if edge["source"] in kept_ids and edge["target"] in kept_ids
+        ],
+        "total": len(shared),
+        "truncated": len(shared) > len(kept),
     }
 
 
