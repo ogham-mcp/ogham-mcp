@@ -187,6 +187,7 @@ dialog {
 dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 dialog h2 { margin: 0 0 10px; font-size: 17px; }
 dialog .close { float: right; }
+dialog .check { margin: 0 0 4px 4px; }
 #strength-value { color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .profile-list { list-style: none; margin: 6px 0 0; padding: 0; }

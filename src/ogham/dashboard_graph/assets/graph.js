@@ -403,7 +403,16 @@
         "Share of memories by profile"
       )
     );
+    const every = $("profiles-every");
+    every.checked = state.profiles.every((profile) => state.shown.has(profile.name));
+    every.indeterminate = !every.checked && state.shown.size > 0;
   }
+
+  // "Select all" in the window that lists every profile shows them all, or
+  // none. Nothing but this click reads every profile at once.
+  $("profiles-every").addEventListener("change", (event) => {
+    load(event.target.checked ? state.profiles.map((profile) => profile.name) : []);
+  });
 
   // Fetch the graph of the given profiles; null means the dashboard's own.
   function load(names) {

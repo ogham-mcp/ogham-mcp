@@ -71,6 +71,7 @@ _HTML_TEMPLATE = """\
 <dialog id="profiles-dialog" aria-labelledby="profiles-dialog-title">
   <button class="close" type="button">Close</button>
   <h2 id="profiles-dialog-title">Profiles</h2>
+  <label class="check"><input id="profiles-every" type="checkbox" /> Select all</label>
   <ul id="profiles-all" class="profile-list"></ul>
 </dialog>
 

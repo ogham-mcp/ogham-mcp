@@ -186,6 +186,15 @@ def test_graph_page_escapes_the_profile_name(backend):
     assert "&lt;script&gt;x" in resp.text
 
 
+def test_the_profiles_window_can_select_every_profile(client):
+    # The box asks for the profiles by name, so the default stays the
+    # dashboard's own profile.
+    assert 'id="profiles-every"' in client.get("/").text
+    data = client.get("/api/graph", params={"profiles": "work,archive,home"}).json()
+    assert data["shown"] == [p["name"] for p in data["profiles"]]
+    assert client.get("/api/graph").json()["shown"] == ["work"]
+
+
 # ── Backends ──────────────────────────────────────────────────────────
 
 
