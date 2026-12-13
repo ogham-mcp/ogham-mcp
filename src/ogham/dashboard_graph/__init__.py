@@ -47,7 +47,12 @@ _HTML_TEMPLATE = """\
 </style>
 </head>
 <body class="loading">
-<p id="loading" role="status">Loading dashboard...</p>
+<div id="loading">
+  <p role="status">Loading dashboard...</p>
+  <div id="loading-bar" role="progressbar" aria-label="Loading" aria-valuemin="0"
+    aria-valuemax="100" aria-valuenow="0"><span id="loading-fill"></span></div>
+  <p id="loading-tip"></p>
+</div>
 <div id="graph" aria-label="Graph of memories and their connections"></div>
 
 <header id="bar">
@@ -60,7 +65,7 @@ _HTML_TEMPLATE = """\
   <label class="field" for="search">Search memories</label>
   <input id="search" type="search" placeholder="Text or tag" autocomplete="off" />
   <p id="search-count" class="hint" aria-live="polite"></p>
-  <label class="check"><input id="hybrid" type="checkbox" /> Hybrid search</label>
+  <label class="check"><input id="hybrid" type="checkbox" checked /> Hybrid search</label>
 
   <span class="field" id="colour-label">Colour by</span>
   <button id="colour-more" class="choice" type="button" aria-describedby="colour-label">
@@ -101,7 +106,7 @@ _HTML_TEMPLATE = """\
 </section>
 </div>
 
-<section id="finder" class="window" aria-labelledby="finder-title" hidden>
+<section id="finder" class="window" aria-labelledby="finder-title">
   <h2 id="finder-title">Hybrid search</h2>
   <form id="hybrid-form">
     <input id="hybrid-query" type="text" placeholder="Ask a question"

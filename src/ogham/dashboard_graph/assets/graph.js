@@ -814,6 +814,7 @@
         rebuild();
         search();
         if (state.selected && !nodeOf(state.selected)) select(null);
+        progress(40);
         if ($("entities").checked) return loadEntities();
       })
       .catch((error) => {
@@ -1095,11 +1096,64 @@
   });
   window.addEventListener("resize", resize);
 
+  // The loading screen: a bar that fills as each part arrives, and a tip that
+  // changes every few seconds, starting from a random one.
+  const TIPS = [
+    "Click a memory to read it and see what it is connected to.",
+    "Bigger bubbles are memories with more connections.",
+    "Red connections join memories that contradict each other.",
+    "Press Enter in “Search memories” to open the first match.",
+    "Hybrid search finds memories by meaning as well as by keywords.",
+    "Raise “Minimum connection strength” to hide weak connections.",
+    "Press Play to watch your memories arrive in the order they were stored.",
+    "Open a memory and choose 1, 2 or 3 hops to see only its neighbourhood.",
+    "Click a profile in the Profiles window to hide or show its memories.",
+    "“Colour by” can show the confidence or the importance of each memory.",
+    "“Freeze Graph” stops the slow drift of the bubbles.",
+    "Press Escape to close the memory you have open.",
+    "The earlier statistics page is still at /overview.",
+    "“ogham dashboard --profile NAME” opens the dashboard on another profile.",
+    "“ogham search \"your question\"” runs a hybrid search from the terminal.",
+    "“ogham hooks install” makes your AI client recall memories when a session starts.",
+    "Ogham's hooks mask API keys, tokens and passwords before anything is stored.",
+    "store_decision keeps the reasoning and the alternatives next to the decision.",
+    "reinforce_memory raises a memory's confidence; contradict_memory lowers it.",
+    "Pass several names in “profiles” to hybrid_search to search them together.",
+    "link_unlinked connects memories that have no connections yet.",
+    "suggest_connections finds memories that mention the same entities.",
+    "compile_wiki turns the memories of one tag into a single summary page.",
+    "set_profile_ttl makes the memories of a profile expire after a number of days.",
+    "“ogham health” scores your memory store on eight dimensions.",
+    "“ogham export --format okf” writes a profile as a folder of Markdown files.",
+  ];
+  let tipAt = Math.floor(Math.random() * TIPS.length);
+  function nextTip() {
+    $("loading-tip").textContent = "Tip: " + TIPS[tipAt % TIPS.length];
+    tipAt += 1;
+  }
+  nextTip();
+  const tips = setInterval(nextTip, 5000);
+
+  let filled = 0;
+  function progress(add) {
+    if (!document.body.classList.contains("loading")) return;
+    filled = Math.min(100, filled + add);
+    $("loading-fill").style.width = filled + "%";
+    $("loading-bar").setAttribute("aria-valuenow", String(filled));
+  }
+  progress(5);
+
   const asked = new URLSearchParams(location.search).get("profiles");
-  // Everything is fetched and laid out behind "Loading dashboard...", then
-  // shown at once. The short wait lets the graph settle into view first.
+  // Everything is fetched and laid out behind the loading screen, then shown
+  // at once. The short wait lets the graph settle into view and the bar fill.
   Promise.all([
-    load(asked === null ? null : asked.split(",").filter(Boolean)),
-    loadOverview(),
-  ]).then(() => setTimeout(() => document.body.classList.remove("loading"), 800));
+    load(asked === null ? null : asked.split(",").filter(Boolean)).then(() => progress(25)),
+    loadOverview().then(() => progress(20)),
+  ]).then(() => {
+    progress(100);
+    setTimeout(() => {
+      clearInterval(tips);
+      document.body.classList.remove("loading");
+    }, 800);
+  });
 })();

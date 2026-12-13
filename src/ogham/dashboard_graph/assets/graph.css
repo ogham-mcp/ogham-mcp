@@ -25,27 +25,46 @@ html, body {
 
 #graph { position: fixed; inset: 0; }
 
-/* Until everything has loaded, only one line is on screen;
+/* Until everything has loaded, only one line, a bar and a tip are on screen;
    then the graph and the windows come in together. */
 #loading {
   position: fixed;
   inset: 0;
   z-index: 1;
-  display: grid;
-  place-items: center;
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
   color: var(--muted);
   font-size: 15px;
   pointer-events: none;
 }
+#loading p { margin: 0; }
+#loading-bar { width: min(320px, 60vw); height: 3px; background: var(--border); }
+#loading-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--gold);
+  transition: width 0.6s ease-out;
+}
+/* Two lines are kept for the tip, so the bar does not move when it changes. */
+#loading-tip {
+  width: min(460px, 80vw);
+  min-height: 3em;
+  font-size: 13px;
+  text-align: center;
+}
 body:not(.loading) #loading { display: none; }
-#graph, #left, #side, #bar { transition: opacity 0.4s; }
-.loading #graph, .loading #left, .loading #side, .loading #bar, .loading #notice {
+#graph, #left, #side, #bar, #finder { transition: opacity 0.4s; }
+.loading #graph, .loading #left, .loading #side, .loading #bar, .loading #notice,
+.loading #finder {
   opacity: 0;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  #graph, #left, #side, #bar { transition: none; }
+  #graph, #left, #side, #bar, #finder, #loading-fill { transition: none; }
 }
 
 /* The header and the windows are drawn at 77% of their designed size, which
