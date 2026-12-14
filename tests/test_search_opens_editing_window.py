@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from ogham.embeddings import generate_embedding
 from ogham.lifecycle_executor import flush as _lifecycle_flush
 from ogham.service import search_memories_enriched, store_memory_enriched
 
@@ -84,12 +85,18 @@ def test_search_returns_before_lifecycle_side_effects_complete(pg_test_profile, 
             {"id": mid},
         )
 
-    # Time just the search call. Side-effects should not be in this window.
+    # Time just the search call. Side-effects should not be in this window,
+    # and neither should the query embedding: it is a live call to the
+    # embedding provider, so its latency is the network's, not the code's.
+    # Timed with it, this assert failed at 557-585ms on 2026-12-14 on a tree
+    # with no lifecycle change at all, blocking the v0.23.1 release gate.
+    query_embedding = generate_embedding("background timing")
     t0 = time.perf_counter()
     results = search_memories_enriched(
         query="background timing",
         profile=pg_test_profile,
         limit=4,
+        embedding=query_embedding,
     )
     search_ms = (time.perf_counter() - t0) * 1000
     assert len(results) >= 2

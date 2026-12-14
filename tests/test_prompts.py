@@ -15,9 +15,9 @@ def mock_settings(monkeypatch):
 def reset_profile():
     import ogham.tools.memory as mem
 
-    mem._active_profile = "default"
+    mem._active_profile = None
     yield
-    mem._active_profile = "default"
+    mem._active_profile = None
 
 
 def test_summarize_recent_prompt():

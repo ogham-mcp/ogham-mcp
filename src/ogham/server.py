@@ -35,8 +35,18 @@ def validate_startup() -> None:
 
     db = check_supabase()
     if not db.get("connected"):
-        logger.error("Database connection failed: %s", db.get("error"))
-        logger.error("Check your database configuration in .env")
+        error = str(db.get("error") or "")
+        logger.error("Database connection failed: %s", error)
+        if "No module named 'psycopg" in error:
+            # A bare `uvx ogham-mcp` installs core dependencies only (TBU-339).
+            logger.error(
+                "The postgres backend needs the postgres extra. "
+                "With uvx: uvx --from 'ogham-mcp[postgres]' ogham-mcp "
+                "(add your embedder's extra too, e.g. [postgres,gemini]). "
+                'With pip: pip install "ogham-mcp[postgres]"'
+            )
+        else:
+            logger.error("Check your database configuration in .env")
         sys.exit(1)
     logger.info("Database: connected (%s)", db.get("backend", "supabase"))
 

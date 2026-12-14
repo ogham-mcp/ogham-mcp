@@ -27,9 +27,9 @@ def reset_profile(monkeypatch):
     """Reset profile to default between tests.
 
     get_active_profile() reads four sources in order:
-      OGHAM_PROFILE env > ~/.ogham/active_profile sentinel > in-memory > settings
-    Tests want the in-memory branch to win, so we both reset the in-memory
-    flag AND stub the sentinel file reader (so Kevin's actual ~/.ogham
+      in-memory switch_profile > OGHAM_PROFILE env > ~/.ogham/active_profile sentinel > settings
+    Tests want to fall through to settings, so we both clear the in-memory
+    switch AND stub the sentinel file reader (so Kevin's actual ~/.ogham
     state, which says "work", doesn't bleed into tests). settings is also
     pinned to "default" because it can drift with config.env.
     """
@@ -37,9 +37,9 @@ def reset_profile(monkeypatch):
 
     monkeypatch.setattr(mem, "_read_active_profile_sentinel", lambda: None)
     monkeypatch.setattr("ogham.config.settings.default_profile", "default")
-    mem._active_profile = "default"
+    mem._active_profile = None
     yield
-    mem._active_profile = "default"
+    mem._active_profile = None
 
 
 @pytest.fixture

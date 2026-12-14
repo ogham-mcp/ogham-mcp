@@ -169,16 +169,21 @@ def _read_active_profile_sentinel() -> str | None:
 
 
 def get_active_profile() -> str:
-    # Precedence: OGHAM_PROFILE env > Go-written sentinel file > in-memory
-    # switch_profile call this session > settings.default_profile. Matches
-    # the Go CLI's ActiveProfile() resolution exactly.
+    # Precedence: a switch_profile call this session > OGHAM_PROFILE env >
+    # Go-written ~/.ogham/active_profile sentinel > settings.default_profile.
+    # The explicit in-session switch is the most specific intent, so it wins
+    # (TBU-341): ranked below the env and the sentinel, switch_profile used to
+    # report "switched" and change nothing on any machine with that file. The
+    # Go CLI's ActiveProfile() keeps the same order for the sources it has.
     import os
 
+    if _active_profile:
+        return _active_profile
     if env := os.environ.get("OGHAM_PROFILE", "").strip():
         return env
     if sentinel := _read_active_profile_sentinel():
         return sentinel
-    return _active_profile or settings.default_profile
+    return settings.default_profile
 
 
 @mcp.tool

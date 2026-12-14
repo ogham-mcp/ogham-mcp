@@ -359,11 +359,35 @@ def _build_mcp_entry(
             ],
         }
     else:
+        extras = _uvx_extras(env_vars)
+        args = (
+            ["--from", f"ogham-mcp[{','.join(extras)}]", "ogham-mcp"] if extras else ["ogham-mcp"]
+        )
         return {
             "command": "uvx",
-            "args": ["ogham-mcp"],
+            "args": args,
             "env": env,
         }
+
+
+# uvx installs core dependencies only. These choices need an extra, or the server
+# dies at startup on a missing import (psycopg, google-genai, ...) and the MCP client
+# reports only a closed connection (TBU-339). tests/test_uvx_entry_point.py.
+_BACKEND_EXTRAS = {"postgres": "postgres"}
+_PROVIDER_EXTRAS = {"gemini": "gemini", "mistral": "mistral", "voyage": "voyage", "onnx": "onnx"}
+
+
+def _uvx_extras(env_vars: dict) -> list[str]:
+    """Package extras the configured backend, embedder and reranker need under uvx."""
+    extras = []
+    backend = _BACKEND_EXTRAS.get(env_vars.get("DATABASE_BACKEND", ""))
+    provider = _PROVIDER_EXTRAS.get(env_vars.get("EMBEDDING_PROVIDER", ""))
+    for extra in (backend, provider):
+        if extra:
+            extras.append(extra)
+    if str(env_vars.get("RERANK_ENABLED", "")).lower() in ("1", "true", "yes"):
+        extras.append("rerank")
+    return extras
 
 
 # ---------------------------------------------------------------------------
@@ -451,8 +475,8 @@ def _run_schema(env_vars: dict) -> bool:
             import psycopg
         except ImportError:
             console.print(
-                "   [yellow]psycopg not installed."
-                " Install with: uv add ogham-mcp[postgres][/yellow]"
+                "   [yellow]psycopg not installed. Re-run the wizard with the"
+                " postgres extra: uvx --from 'ogham-mcp[postgres]' ogham init[/yellow]"
             )
             console.print("   Run the schema manually: sql/schema_postgres.sql")
             return False
@@ -834,7 +858,15 @@ def run_init(
             "[cyan]Then restart your MCP client(s) to connect.[/cyan]"
         )
     else:
-        mode_str = "uvx ogham-mcp" if exec_mode == "uvx" else f"docker ({GHCR_IMAGE})"
+        if exec_mode == "uvx":
+            extras = _uvx_extras(env_vars)
+            mode_str = (
+                f"uvx --from 'ogham-mcp[{','.join(extras)}]' ogham-mcp"
+                if extras
+                else "uvx ogham-mcp"
+            )
+        else:
+            mode_str = f"docker ({GHCR_IMAGE})"
         start_hint = "[cyan]Restart your MCP client(s) to pick up the new config.[/cyan]"
 
     console.print(

@@ -7,6 +7,14 @@ from ogham.database import get_backend
 logger = logging.getLogger(__name__)
 
 
+def _extra_hint(extra: str) -> str:
+    """Install hint for a missing package extra, for uvx and pip users (TBU-339)."""
+    return (
+        f"Install the {extra} extra. With uvx: uvx --from 'ogham-mcp[{extra}]' ogham-mcp; "
+        f'with pip: pip install "ogham-mcp[{extra}]"'
+    )
+
+
 def check_database() -> dict[str, str | bool]:
     """Check database connectivity with a lightweight query."""
     try:
@@ -72,7 +80,7 @@ def check_embedding_provider() -> dict[str, str | bool]:
                 "status": "error",
                 "provider": "mistral",
                 "error": "mistralai package not installed",
-                "hint": "Install with: uv add ogham-mcp[mistral]",
+                "hint": _extra_hint("mistral"),
             }
         if not settings.mistral_api_key:
             return {
@@ -90,7 +98,7 @@ def check_embedding_provider() -> dict[str, str | bool]:
                 "status": "error",
                 "provider": "voyage",
                 "error": "voyageai package not installed",
-                "hint": "Install with: uv add ogham-mcp[voyage]",
+                "hint": _extra_hint("voyage"),
             }
         if not settings.voyage_api_key:
             return {
@@ -116,7 +124,7 @@ def check_embedding_provider() -> dict[str, str | bool]:
                 "status": "error",
                 "provider": "gemini",
                 "error": "google-genai package not installed",
-                "hint": 'Install with: pip install "ogham-mcp[gemini]"',
+                "hint": _extra_hint("gemini"),
             }
         if not settings.gemini_api_key:
             return {
@@ -134,7 +142,7 @@ def check_embedding_provider() -> dict[str, str | bool]:
                 "status": "error",
                 "provider": "onnx",
                 "error": "onnxruntime package not installed",
-                "hint": "Install with: uv add onnxruntime",
+                "hint": _extra_hint("onnx"),
             }
         from pathlib import Path
 
