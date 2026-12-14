@@ -62,6 +62,14 @@ Run the schema migration (`sql/schema.sql` for Supabase, `sql/schema_postgres.sq
 | **Docker** | `docker pull ghcr.io/ogham-mcp/ogham-mcp` | Isolation, self-hosted |
 | **Git clone** | `git clone` + `uv sync` | Development, contributions |
 
+A bare `uvx ogham-mcp` installs only the core dependencies, which cover Supabase with Ollama or OpenAI embeddings. Any other backend or embedder needs its extra, or the server stops at startup with a missing import:
+
+```bash
+uvx --from 'ogham-mcp[postgres,gemini]' ogham-mcp   # Postgres/Neon with Gemini embeddings
+```
+
+The extras are `postgres`, `gemini`, `mistral`, `voyage`, `onnx` and `rerank`. `ogham init` adds the ones your choices need to the config it writes.
+
 #### Claude Code
 
 ```bash
