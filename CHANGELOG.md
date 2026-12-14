@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.23.1] - 2026-12-14 -- uvx extras and switch_profile
+
+### Fixed
+
+- **`ogham init` writes a uvx config that starts for every backend and
+  embedder.** In uvx mode the wizard wrote a bare `uvx ogham-mcp`, which
+  installs only the core dependencies. With the Postgres backend the server
+  stopped at startup on `No module named 'psycopg'`, and Gemini, Mistral,
+  Voyage and ONNX embeddings failed the same way; most MCP clients showed only
+  a closed connection. The wizard now writes
+  `uvx --from 'ogham-mcp[<extras>]' ogham-mcp` with the extras your backend,
+  embedder and reranker need. If you set up Postgres or one of those embedders
+  with `ogham init` in uvx mode, run it again, or add the extras to the
+  command in your client's MCP config by hand.
+- **Startup names the missing extra.** A missing `psycopg` now tells you to
+  install the `postgres` extra, with the uvx and pip commands, instead of
+  pointing at your `.env`. The embedder errors give the uvx command too.
+- **`switch_profile` now takes effect.** It ranked below `OGHAM_PROFILE` and
+  the `~/.ogham/active_profile` file that the Go CLI's `ogham use` writes, so
+  on a machine with that file it answered "switched" and the profile did not
+  change. The order is now: a `switch_profile` call in the session,
+  `OGHAM_PROFILE`, `~/.ogham/active_profile`, then `DEFAULT_PROFILE`. The
+  ogham-cli main branch uses the same order.
+
 ## [0.23.0] - 2026-12-13 -- The dashboard is a knowledge graph
 
 ### Added
