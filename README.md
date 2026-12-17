@@ -323,7 +323,7 @@ ogham search "q" --tags "a,b"   # Filter by comma-separated tags
 ogham list                      # List recent memories
 ogham list --json               # JSON output
 ogham delete <id>               # Delete a memory by ID
-ogham use <profile>             # Switch default profile
+ogham use <profile>             # Set the active profile
 ogham profiles                  # List profiles and counts
 ogham stats                     # Profile statistics
 ogham export -o backup.json     # Export memories (JSON)

@@ -1873,7 +1873,7 @@ wheels = [
 
 [[package]]
 name = "ogham-mcp"
-version = "0.23.1"
+version = "0.23.2"
 source = { editable = "." }
 dependencies = [
     { name = "fastmcp" },

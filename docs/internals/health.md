@@ -38,35 +38,44 @@ Checks connectivity to both external dependencies:
 - `degraded` = one failed
 - `unhealthy` = both failed
 
-## `http_health.py` — HTTP Health Endpoint
+## `http_health.py` -- HTTP health endpoint
 
-Lightweight HTTP server that runs alongside the MCP server (spawned in a daemon thread by `server.py`).
+A small asyncio TCP server that runs next to the MCP server when the transport
+is stdio and `ENABLE_HTTP_HEALTH=true`. `server.py` starts it in a daemon
+thread, so it stops with the main process.
 
 ### Endpoint
 
-`GET /health` on configurable port (default 8765, via `OGHAM_HEALTH_PORT` env var).
+`GET /health`. Every other path returns 404.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ENABLE_HTTP_HEALTH` | `false` | Start the endpoint |
+| `HEALTH_PORT` | `8080` | Port to listen on |
+| `HEALTH_HOST` | value of `OGHAM_HOST` (`127.0.0.1`) | Address to bind. Set `0.0.0.0` for probes from outside the host or container, such as Kubernetes |
 
 ### Response
 
-- Calls `check_health()` from `health.py`
-- Returns JSON with appropriate HTTP status:
-  - `200` for healthy
-  - `503` for degraded or unhealthy
+- Runs `full_health_check()` from `health.py` on every request (no cache).
+- Returns `503` if any check has status `error`, otherwise `200`. A `warning`
+  (for example an unusual embedding dimension) still returns `200`.
+- The body carries only `status`, `connected`, `backend` and `provider` for
+  each check. Error messages, hints, URLs and config issues are written to the
+  server log, never to the response: a failed database connection names the
+  host, its IP, the port and the user.
 
-### Caching
-
-- Health check results cached for 30 seconds (`_CACHE_TTL`)
-- Prevents hammering the database/embedding provider on frequent polls
-- Cache stored in module-level `_health_cache` dict with timestamp
-
-### Server Details
-
-- Uses Python's built-in `http.server.HTTPServer`
-- `ThreadingHTTPServer` mixin for concurrent requests
-- Runs as daemon thread (dies with main process)
-- Only serves `/health` — returns 404 for all other paths
-- Suppresses request logging (`log_message` is a no-op)
+```json
+{"database": {"status": "error", "connected": false},
+ "embedding": {"status": "ok", "provider": "gemini"},
+ "config": {"status": "ok"}}
+```
 
 ### Usage
 
-Useful for container orchestration (Docker health checks, Kubernetes liveness probes) and monitoring systems that need an HTTP endpoint to poll.
+For container health checks and monitoring that need an HTTP endpoint to poll.
+A Docker `HEALTHCHECK` runs inside the container, so the `127.0.0.1` default
+works there; a Kubernetes probe needs `HEALTH_HOST=0.0.0.0`.
+
+On the HTTP transports (`OGHAM_TRANSPORT`), the MCP server serves its own
+`GET /health` on `OGHAM_HOST:OGHAM_PORT` (`app.py`). It returns the same reduced
+body, always with status `200`, and caches the result for 30 seconds.

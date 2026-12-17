@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.23.2] - 2026-12-17 -- ogham use, .env permissions, health endpoint
+
+### Fixed
+
+- **`ogham use <profile>` now changes the profile.** It wrote
+  `DEFAULT_PROFILE` to `~/.ogham/.env`, a file nothing reads, so every command
+  afterwards still used the old profile. It now writes
+  `~/.ogham/active_profile`, the file the MCP server and the Go CLI already
+  read. CLI commands run without `--profile` now pick the profile the same way
+  the server does: `OGHAM_PROFILE`, then `~/.ogham/active_profile`, then
+  `DEFAULT_PROFILE`. Before, most of them read `DEFAULT_PROFILE` only.
+  Reported by @rahul05ranjan. (#101)
+- **`ogham init` saves a project `.env` readable by you only (0600)**, as it
+  already did for `~/.ogham/config.env`. It holds your database key and
+  embedding API key. An existing `.env` is tightened too. If you saved a
+  project `.env` with an earlier version, run `chmod 600 .env`. Reported by
+  @rahul05ranjan. (#102)
+- **The health endpoints no longer serve error details.** Both the stdio
+  health endpoint (`ENABLE_HTTP_HEALTH`) and the `/health` route on the HTTP
+  transports returned raw error messages, and a failed database connection
+  names the host, its IP, the port and the user. They now return only
+  `status`, `connected`, `backend` and `provider` for each check; the details
+  go to the server log. Reported by @rahul05ranjan. (#103)
+
+### Changed
+
+- **The stdio health endpoint listens on `127.0.0.1` by default.** It bound
+  `0.0.0.0` whatever `OGHAM_HOST` said. It now binds the new `HEALTH_HOST`
+  setting, which defaults to `OGHAM_HOST` (itself `127.0.0.1` by default). A
+  Docker `HEALTHCHECK` inside the container keeps working. For probes from
+  outside the host or container, such as Kubernetes, set
+  `HEALTH_HOST=0.0.0.0`. (#103)
+
 ## [0.23.1] - 2026-12-14 -- uvx extras and switch_profile
 
 ### Fixed
