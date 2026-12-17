@@ -168,6 +168,10 @@ class Settings(BaseSettings):
 
     enable_http_health: bool = False
     health_port: int = 8080
+    # Bind address for the health endpoint. None = follow OGHAM_HOST
+    # (127.0.0.1 by default). Set HEALTH_HOST=0.0.0.0 for probes from
+    # outside the host or container (public #103).
+    health_host: str | None = None
 
     server_transport: str = Field(default="stdio", validation_alias="OGHAM_TRANSPORT")
     server_host: str = Field(default="127.0.0.1", validation_alias="OGHAM_HOST")

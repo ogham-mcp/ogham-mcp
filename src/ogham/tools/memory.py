@@ -168,6 +168,25 @@ def _read_active_profile_sentinel() -> str | None:
     return name or None
 
 
+def _write_active_profile_sentinel(name: str) -> str:
+    """Persist ``name`` as the active profile in ~/.ogham/active_profile.
+
+    Same file the Go CLI writes, and the one ``get_active_profile`` reads, so
+    ``ogham use`` and the Go CLI's profile switch agree across both stacks
+    (public #101: ``ogham use`` used to write DEFAULT_PROFILE to
+    ~/.ogham/.env, which nothing reads). Returns the path written.
+    """
+    import os
+
+    path = os.path.expanduser("~/.ogham/active_profile")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(name + "\n")
+    os.replace(tmp, path)
+    return path
+
+
 def get_active_profile() -> str:
     # Precedence: a switch_profile call this session > OGHAM_PROFILE env >
     # Go-written ~/.ogham/active_profile sentinel > settings.default_profile.

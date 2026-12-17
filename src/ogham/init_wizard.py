@@ -714,6 +714,21 @@ def _test_connection(env_vars: dict) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _write_private(path: Path, content: str) -> None:
+    """Write a file that holds API keys, readable by its owner only (0600).
+
+    The file is created 0600 rather than chmod-ed after the write, so it is
+    never briefly world-readable, and an existing file is tightened too.
+    Public #102: the project-level .env used to be left at the umask default.
+    """
+    import os
+
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.chmod(path, 0o600)
+
+
 def _write_env_file(env_vars: dict):
     """Write config to ~/.ogham/config.env (global) or .env (project)."""
     choices = {
@@ -737,16 +752,14 @@ def _write_env_file(env_vars: dict):
         ogham_dir = Path.home() / ".ogham"
         ogham_dir.mkdir(parents=True, exist_ok=True)
         env_path = ogham_dir / "config.env"
-        env_path.write_text(content)
-        # Restrict permissions -- contains API keys
-        env_path.chmod(0o600)
+        _write_private(env_path, content)
         console.print(f"   [green]Saved to {env_path}[/green]")
         console.print(
             "   [dim]Hooks and CLI will find this automatically from any directory.[/dim]"
         )
     else:
         env_path = Path.cwd() / ".env"
-        env_path.write_text(content)
+        _write_private(env_path, content)
         console.print(f"   [green]Saved to {env_path}[/green]")
         console.print("   [yellow]Add .env to your .gitignore -- it contains API keys.[/yellow]")
 

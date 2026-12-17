@@ -1,6 +1,7 @@
 """CLI interface for Ogham memory operations."""
 
 import json
+import os
 import re
 from typing import Optional
 
@@ -141,6 +142,18 @@ def main_callback(ctx: typer.Context):
         _run_server()
 
 
+def get_active_profile() -> str:
+    """Default profile for a command run without --profile.
+
+    Same resolution as the MCP server (OGHAM_PROFILE > ~/.ogham/active_profile
+    > DEFAULT_PROFILE), so ``ogham use`` affects every command (public #101).
+    Imported lazily to keep CLI start-up light.
+    """
+    from ogham.tools.memory import get_active_profile as _resolve
+
+    return _resolve()
+
+
 @app.command()
 def serve(
     transport: Optional[str] = typer.Option(
@@ -213,10 +226,9 @@ def _store_impl(
     output_json: bool,
     supersedes: str | None = None,
 ) -> None:
-    from ogham.config import settings
     from ogham.service import store_memory_enriched
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
 
     merged_tags = list(tags or [])
     if tags_csv:
@@ -294,10 +306,9 @@ def health(
     output_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON"),
 ):
     """8-dimension health readout (score 0-10 per dim)."""
-    from ogham.config import settings
     from ogham.health_dimensions import compose_health, overall_score
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     results = compose_health(target)
     overall = overall_score(results)
     overall_zone = "GREEN" if overall >= 8.0 else "AMBER" if overall >= 5.0 else "RED"
@@ -355,10 +366,9 @@ def profiles():
 @app.command()
 def stats(profile: str = typer.Option(None, help="Profile to show stats for")):
     """Show statistics for a memory profile."""
-    from ogham.config import settings
     from ogham.database import get_memory_stats
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     data = get_memory_stats(profile=target)
 
     console.print(f"\n[bold]Profile:[/bold] {data.get('profile', target)}")
@@ -417,13 +427,12 @@ def _search_impl(
     extract: bool,
     full_id: bool = False,
 ) -> None:
-    from ogham.config import settings
 
     merged_tags = list(tags or [])
     if tags_csv:
         merged_tags.extend(t.strip() for t in tags_csv.split(",") if t.strip())
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
 
     if extract:
         from ogham.service import search_memories_enriched
@@ -493,14 +502,13 @@ def list_memories(
     full_id: bool = typer.Option(False, "--full-id", help="Show full memory UUIDs"),
 ):
     """List recent memories."""
-    from ogham.config import settings
     from ogham.database import list_recent_memories
 
     merged_tags = list(tags or [])
     if tags_csv:
         merged_tags.extend(t.strip() for t in tags_csv.split(",") if t.strip())
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     results = list_recent_memories(
         profile=target, limit=limit, source=source, tags=merged_tags or None
     )
@@ -543,9 +551,8 @@ def delete(
 ):
     """Delete a memory by ID."""
     import ogham.database as db
-    from ogham.config import settings
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     resolved = _resolve_memory_id(memory_id, target)
 
     if not yes:
@@ -562,27 +569,24 @@ def delete(
 
 @app.command()
 def use(
-    profile: str = typer.Argument(help="Profile name to set as default"),
+    profile: str = typer.Argument(help="Profile to make active"),
 ):
-    """Set the default profile for subsequent commands."""
-    from pathlib import Path
+    """Set the active profile for subsequent commands and MCP sessions."""
+    from ogham.tools.memory import _write_active_profile_sentinel
 
-    env_file = Path.home() / ".ogham" / ".env"
-    env_file.parent.mkdir(parents=True, exist_ok=True)
+    name = profile.strip()
+    if not name:
+        console.print("[red]Profile name must not be empty.[/red]")
+        raise typer.Exit(1)
 
-    # Read existing env file or start fresh
-    env_vars = {}
-    if env_file.exists():
-        for line in env_file.read_text().splitlines():
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                env_vars[k.strip()] = v.strip()
-
-    env_vars["DEFAULT_PROFILE"] = profile
-
-    env_file.write_text("\n".join(f"{k}={v}" for k, v in env_vars.items()) + "\n")
-    console.print(f"[green]Default profile set to '{profile}'[/green]")
-    console.print(f"[dim]Saved to {env_file}[/dim]")
+    path = _write_active_profile_sentinel(name)
+    console.print(f"[green]Active profile set to '{name}'[/green]")
+    console.print(f"[dim]Saved to {path}[/dim]")
+    if os.environ.get("OGHAM_PROFILE", "").strip():
+        console.print(
+            "[yellow]OGHAM_PROFILE is set in this shell and takes precedence "
+            f"('{os.environ['OGHAM_PROFILE'].strip()}').[/yellow]"
+        )
 
 
 @app.command()
@@ -591,11 +595,10 @@ def cleanup(
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation"),
 ):
     """Remove expired memories."""
-    from ogham.config import settings
     from ogham.database import cleanup_expired as db_cleanup_expired
     from ogham.database import count_expired as db_count_expired
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     count = db_count_expired(target)
 
     if count == 0:
@@ -625,10 +628,9 @@ def export_cmd(
     ),
 ):
     """Export memories from a profile."""
-    from ogham.config import settings
     from ogham.export_import import export_memories
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     data = export_memories(target, format=format)
 
     if output:
@@ -657,10 +659,9 @@ def export_obsidian_cmd(
     """
     from pathlib import Path
 
-    from ogham.config import settings
     from ogham.exporters.obsidian import export_to_vault
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     result = export_to_vault(Path(vault), target, force=force)
 
     if result.errors:
@@ -708,10 +709,9 @@ def import_cmd(
 
     from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeRemainingColumn
 
-    from ogham.config import settings
     from ogham.export_import import import_memories
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
 
     # OKF bundles are directories, not files. Hand the path through to
     # the importer as a string -- import_memories auto-detects bundle dirs.
@@ -819,9 +819,8 @@ def import_claude_code_cmd(
     from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeRemainingColumn
 
     from ogham.claude_code_import import import_claude_code_memories
-    from ogham.config import settings
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
 
     with Progress(
         SpinnerColumn(),
@@ -920,9 +919,8 @@ def import_claude_ai_cmd(
     from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeRemainingColumn
 
     from ogham.claude_ai_import import import_claude_ai_export
-    from ogham.config import settings
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
 
     with Progress(
         SpinnerColumn(),
@@ -1447,10 +1445,9 @@ def decay(
     batch_size: int = typer.Option(1000, help="Max memories to decay per run"),
 ):
     """Apply Hebbian decay to memories that haven't been accessed recently."""
-    from ogham.config import settings
     from ogham.database import apply_hebbian_decay, count_decay_eligible
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
 
     if dry_run:
         eligible = count_decay_eligible(target)
@@ -1469,10 +1466,9 @@ def audit(
     output_json: bool = typer.Option(False, "--json", help="Output JSON"),
 ):
     """View audit trail for a memory profile."""
-    from ogham.config import settings
     from ogham.database import query_audit_log
 
-    target = profile or settings.default_profile
+    target = profile or get_active_profile()
     events = query_audit_log(target, limit=limit, operation=operation)
 
     if not events:
@@ -1511,7 +1507,7 @@ def dashboard(
     port: int = typer.Option(3113, help="Port to serve the dashboard on"),
     profile: str | None = typer.Option(
         None,
-        help="Memory profile to display (defaults to DEFAULT_PROFILE / settings.default_profile).",
+        help="Memory profile to display (defaults to the active profile).",
     ),
     host: str = typer.Option("127.0.0.1", help="Host to bind to"),
 ):
@@ -1519,7 +1515,6 @@ def dashboard(
     try:
         import uvicorn
 
-        from ogham.config import settings
         from ogham.dashboard_server import create_app
     except ImportError:
         console.print(
@@ -1528,12 +1523,11 @@ def dashboard(
         )
         raise typer.Exit(1)
 
-    # Fall back to the configured default profile when --profile is not
-    # passed. A hardcoded "default" default would override DEFAULT_PROFILE
-    # from env / config.env, which is surprising and broke the Go CLI's
-    # profile handoff -- see
-    # docs/plans/2026-04-16-go-cli-enterprise.md for the diagnosis.
-    active_profile = profile or settings.default_profile
+    # Fall back to the active profile when --profile is not passed. A
+    # hardcoded "default" would override the user's profile and broke the Go
+    # CLI's handoff (docs/plans/2026-04-16-go-cli-enterprise.md); the Go CLI
+    # now passes OGHAM_PROFILE, which get_active_profile() ranks first.
+    active_profile = profile or get_active_profile()
 
     dashboard_app = create_app(profile=active_profile)
     console.print(f"[green]Ogham dashboard ({active_profile}) → http://{host}:{port}[/green]")

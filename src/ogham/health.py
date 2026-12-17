@@ -184,6 +184,20 @@ def check_config() -> dict[str, str | bool | list[str]]:
     }
 
 
+# Fields safe to serve to anything that can reach an unauthenticated health
+# port. Error strings, hints, URLs and config issues stay in the server log: a
+# failed Postgres connection names the host, its IP, the port and the user
+# (public #103).
+_PUBLIC_FIELDS = ("status", "connected", "backend", "provider")
+
+
+def public_health_view(result: dict[str, dict]) -> dict[str, dict]:
+    """``full_health_check()`` reduced to the fields an HTTP probe may see."""
+    return {
+        name: {k: check[k] for k in _PUBLIC_FIELDS if k in check} for name, check in result.items()
+    }
+
+
 # Keep old name as alias for backwards compatibility
 check_supabase = check_database
 

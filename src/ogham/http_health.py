@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 
-from ogham.health import full_health_check
+from ogham.health import full_health_check, public_health_view
 
 logger = logging.getLogger(__name__)
 
@@ -14,8 +14,18 @@ async def handle_health_request() -> tuple[int, str]:
     result = full_health_check()
     has_error = any(v.get("status") == "error" for v in result.values())
     status = 503 if has_error else 200
-    body = json.dumps(result, default=str)
+    for name, check in result.items():
+        if check.get("status") != "ok":
+            logger.warning("Health check %s: %s", name, check)
+    body = json.dumps(public_health_view(result), default=str)
     return status, body
+
+
+def health_bind_host() -> str:
+    """HEALTH_HOST if set, else OGHAM_HOST (127.0.0.1 by default)."""
+    from ogham.config import settings
+
+    return settings.health_host or settings.server_host
 
 
 async def _handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
@@ -57,7 +67,7 @@ async def _handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWri
 
 async def start_health_server(port: int) -> asyncio.Server:
     """Start the HTTP health check server."""
-    server = await asyncio.start_server(_handle_client, "0.0.0.0", port)
+    server = await asyncio.start_server(_handle_client, health_bind_host(), port)
     addr = server.sockets[0].getsockname()
     logger.info("Health check server listening on %s:%s", addr[0], addr[1])
     return server
