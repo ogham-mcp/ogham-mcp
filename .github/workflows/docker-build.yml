@@ -51,6 +51,7 @@ jobs:
             type=sha,prefix=,format=short
 
       - name: Build and push
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -75,8 +76,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          IMAGE=$(printf '%s\n' "${{ steps.meta.outputs.tags }}" | head -1)
-          echo "Smoke-testing $IMAGE"
+          # Pull the exact image this run pushed, by digest. A tag such as
+          # :latest moves: two pushes to main seconds apart let the earlier
+          # run pull the later run's image and compare it with its own
+          # checkout ("version: image 0.23.2, repo 0.23.1", 2026-12-17).
+          FIRST_TAG=$(printf '%s\n' "${{ steps.meta.outputs.tags }}" | head -1)
+          IMAGE="${FIRST_TAG%:*}@${{ steps.build.outputs.digest }}"
+          echo "Smoke-testing $IMAGE (pushed as $FIRST_TAG)"
 
           # Expectations come from the checkout, so they cannot drift from
           # what this commit actually claims to ship.
